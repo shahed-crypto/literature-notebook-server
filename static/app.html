@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f3a5f">
+<title>Literature Notebook</title>
+<style>
+  :root { --ink:#1b2430; --muted:#6b7684; --line:#e3e7ec; --bg:#f6f7f9; --brand:#1f3a5f; --ok:#1d7a46; --bad:#b3261e; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Bengali", sans-serif; color:var(--ink); background:var(--bg); }
+  header { background:var(--brand); color:#fff; padding:14px 16px; display:flex; align-items:center; gap:10px; position:sticky; top:0; z-index:5; }
+  header h1 { font-size:17px; margin:0; flex:1; font-weight:600; }
+  header button { background:transparent; color:#fff; border:1px solid rgba(255,255,255,.4); border-radius:8px; padding:6px 10px; font-size:13px; }
+  main { max-width:560px; margin:0 auto; padding:16px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:12px; }
+  label { display:block; font-size:13px; color:var(--muted); margin:10px 0 6px; }
+  input { width:100%; padding:12px; font-size:16px; border:1px solid var(--line); border-radius:10px; }
+  .btn { display:block; width:100%; padding:13px; font-size:15px; font-weight:600; border:0; border-radius:10px; background:var(--brand); color:#fff; margin-top:14px; cursor:pointer; }
+  .btn.secondary { background:#fff; color:var(--brand); border:1px solid var(--brand); }
+  .btn:disabled { opacity:.5; }
+  .row { display:flex; align-items:center; justify-content:space-between; padding:13px 2px; border-bottom:1px solid var(--line); cursor:pointer; }
+  .row:last-child { border-bottom:0; }
+  .row small { color:var(--muted); }
+  .msg { padding:12px; border-radius:10px; margin-top:12px; font-size:14px; }
+  .msg.err { background:#fdecea; color:var(--bad); }
+  .msg.ok { background:#e7f5ec; color:var(--ok); }
+  .msg.info { background:#eef3f9; color:var(--brand); }
+  .muted { color:var(--muted); font-size:13px; }
+  .tabs { display:flex; gap:8px; margin-bottom:12px; }
+  .tabs button { flex:1; padding:10px; border-radius:10px; border:1px solid var(--line); background:#fff; font-size:14px; }
+  .tabs button.on { background:var(--brand); color:#fff; border-color:var(--brand); }
+  .opt { display:block; width:100%; text-align:left; padding:13px; margin-top:8px; border:1px solid var(--line); border-radius:10px; background:#fff; font-size:15px; }
+  .opt.right { border-color:var(--ok); background:#e7f5ec; }
+  .opt.wrong { border-color:var(--bad); background:#fdecea; }
+  .qtext { font-size:17px; line-height:1.5; margin:4px 0 6px; }
+  .big { font-size:40px; font-weight:700; text-align:center; margin:8px 0; }
+  #reader { width:100%; border-radius:12px; overflow:hidden; background:#000; min-height:240px; }
+  .hidden { display:none !important; }
+  .progress { height:6px; background:var(--line); border-radius:3px; overflow:hidden; margin-bottom:12px; }
+  .progress div { height:100%; background:var(--brand); }
+</style>
+</head>
+<body>
+<header>
+  <button id="backBtn" class="hidden" onclick="goBack()">Back</button>
+  <h1 id="title">Literature Notebook</h1>
+  <button id="logoutBtn" class="hidden" onclick="logout()">Log out</button>
+</header>
+<main id="view"></main>
+
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+const S = {
+  get token() { try { return localStorage.getItem("ln_token"); } catch { return null; } },
+  set token(v) { try { v ? localStorage.setItem("ln_token", v) : localStorage.removeItem("ln_token"); } catch {} },
+  get pending() { try { return sessionStorage.getItem("ln_pending"); } catch { return null; } },
+  set pending(v) { try { v ? sessionStorage.setItem("ln_pending", v) : sessionStorage.removeItem("ln_pending"); } catch {} },
+};
+let history_ = [], scanner = null, quiz = null;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+async function api(path, opts = {}) {
+  const headers = { "Content-Type": "application/json" };
+  if (S.token) headers.Authorization = "Bearer " + S.token;
+  const r = await fetch(path, { ...opts, headers, body: opts.body ? JSON.stringify(opts.body) : undefined });
+  const data = await r.json().catch(() => ({}));
+  if (r.status === 401 && !path.includes("/auth/")) { S.token = null; showLogin(); throw new Error(data.detail || "Please log in"); }
+  if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Something went wrong. Try again.");
+  return data;
+}
+
+function render(title, html, { back = true } = {}) {
+  stopScanner();
+  $("title").textContent = title;
+  $("view").innerHTML = html;
+  $("backBtn").classList.toggle("hidden", !back || history_.length < 2);
+  $("logoutBtn").classList.toggle("hidden", !S.token || back);
+  window.scrollTo(0, 0);
+}
+function push(fn) { history_.push(fn); fn(); }
+function goBack() { history_.pop(); (history_[history_.length - 1] || showHome)(); }
+
+// Pick up the code when the sticker is scanned with the phone's own camera app.
+(function readHash() {
+  const m = location.hash.match(/t=([A-Za-z0-9-]+)/);
+  if (m) { S.pending = m[1]; history.replaceState(null, "", location.pathname); }
+})();
+
+// ---------------- Login ----------------
+function showLogin() {
+  history_ = [];
+  render("Welcome", `
+    <div class="card">
+      <h2 style="margin:0 0 4px">Literature Notebook</h2>
+      <p class="muted">Log in with your mobile number.${S.pending ? " Your book code is ready and will be activated right after login." : ""}</p>
+      <label>Mobile number</label>
+      <input id="mobile" inputmode="tel" placeholder="01XXXXXXXXX" autocomplete="tel">
+      <div id="otpBox" class="hidden">
+        <label>OTP code (sent by SMS)</label>
+        <input id="otp" inputmode="numeric" maxlength="6" placeholder="6-digit code" autocomplete="one-time-code">
+      </div>
+      <button class="btn" id="loginBtn" onclick="loginStep()">Send code</button>
+      <div id="loginMsg"></div>
+    </div>`, { back: false });
+}
+let otpSent = false;
+async function loginStep() {
+  const btn = $("loginBtn"), msg = $("loginMsg"), mobile = $("mobile").value;
+  btn.disabled = true; msg.innerHTML = "";
+  try {
+    if (!otpSent) {
+      const r = await api("/api/auth/request-otp", { method: "POST", body: { mobile } });
+      otpSent = true; $("otpBox").classList.remove("hidden"); $("mobile").readOnly = true;
+      btn.textContent = "Continue";
+      msg.innerHTML = `<div class="msg info">Code sent to ${esc(r.mobile)}.${r.dev_otp ? " (Test mode code: <b>" + r.dev_otp + "</b>)" : ""}</div>`;
+      $("otp").focus();
+    } else {
+      const r = await api("/api/auth/verify-otp", { method: "POST", body: { mobile, code: $("otp").value } });
+      S.token = r.token; otpSent = false;
+      history_ = [showHome];
+      if (S.pending) { const code = S.pending; S.pending = null; await doActivate(code); } else showHome();
+    }
+  } catch (e) { msg.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+  btn.disabled = false;
+}
+async function logout() { try { await api("/api/auth/logout", { method: "POST" }); } catch {} S.token = null; showLogin(); }
+
+// ---------------- Home ----------------
+async function showHome() {
+  history_ = [showHome];
+  render("Literature Notebook", `<div class="card muted">Loading...</div>`, { back: false });
+  try {
+    const me = await api("/api/me");
+    const books = me.books.map(b => `<div class="row" onclick="push(() => showBook(${b.id}))"><div><b>${esc(b.name)}</b><br><small>${esc(b.edition || "")}</small></div><span>Open</span></div>`).join("");
+    render("Literature Notebook", `
+      <div class="card">
+        <div class="muted">Logged in as ${esc(me.user.mobile)}</div>
+        <button class="btn" onclick="push(showScan)">Scan book QR code</button>
+      </div>
+      <div class="card">
+        <h3 style="margin:0 0 6px">My books</h3>
+        ${books || `<p class="muted">No books yet. Scratch the sticker inside your book and scan the QR code to unlock the question bank.</p>`}
+      </div>
+      <div class="card"><div class="row" onclick="push(showHistory)"><b>My results</b><span>View</span></div></div>`, { back: false });
+  } catch (e) { if (S.token) render("Literature Notebook", `<div class="msg err">${esc(e.message)}</div><button class="btn" onclick="showHome()">Retry</button>`, { back: false }); }
+}
+
+// ---------------- Scan + activate ----------------
+function showScan() {
+  render("Scan book QR", `
+    <div class="card">
+      <p class="muted" style="margin-top:0">Point the camera at the QR under the scratch-off sticker.</p>
+      <div id="reader"></div>
+      <div id="scanMsg"></div>
+    </div>
+    <div class="card">
+      <label style="margin-top:0">Camera not working? Type the code printed under the QR</label>
+      <input id="manual" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" autocapitalize="characters" autocomplete="off">
+      <button class="btn secondary" onclick="doActivate($('manual').value)">Activate</button>
+    </div>`);
+  startScanner();
+}
+function startScanner() {
+  if (!window.Html5Qrcode) { $("scanMsg").innerHTML = `<div class="msg err">Scanner could not load. Check your internet, or type the code below.</div>`; return; }
+  scanner = new Html5Qrcode("reader");
+  let busy = false;
+  scanner.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 230, height: 230 } },
+    (text) => { if (busy) return; busy = true; doActivate(text); },
+    () => {}
+  ).catch(() => { $("scanMsg").innerHTML = `<div class="msg err">Camera permission is needed to scan. Allow camera access, or type the code below.</div>`; });
+}
+function stopScanner() { if (scanner) { const s = scanner; scanner = null; s.stop().then(() => s.clear()).catch(() => {}); } }
+
+async function doActivate(code) {
+  if (!code || !code.trim()) return;
+  render("Activating", `<div class="card muted">Checking your code...</div>`);
+  try {
+    const r = await api("/api/activate", { method: "POST", body: { code } });
+    history_ = [showHome];
+    render(r.already ? "Already active" : "Book activated!", `
+      <div class="card" style="text-align:center">
+        <div class="big" style="color:var(--ok)">${r.already ? "Active" : "Done"}</div>
+        <h3>${esc(r.book.name)}</h3>
+        <p class="muted">${esc(r.message)}</p>
+        <button class="btn" onclick="push(() => showBook(${r.book.id}))">Start practising</button>
+        <button class="btn secondary" onclick="showHome()">Home</button>
+      </div>`, { back: false });
+  } catch (e) {
+    render("Could not activate", `
+      <div class="card">
+        <div class="msg err">${esc(e.message)}</div>
+        <button class="btn" onclick="showScan()">Try again</button>
+        <button class="btn secondary" onclick="showHome()">Home</button>
+      </div>`, { back: false });
+  }
+}
+
+// ---------------- Book: BCS previous + chapters ----------------
+let bookTab = "bcs";
+async function showBook(bookId) {
+  render("Loading", `<div class="card muted">Loading...</div>`);
+  try {
+    const c = await api(`/api/books/${bookId}/catalog`);
+    const bcs = c.bcs_exams.map(x => `<div class="row" onclick='push(() => startQuiz(${bookId}, {bcs_exam: ${JSON.stringify(x.name)}}, ${JSON.stringify(x.name)}, "bcs"))'><div><b>${esc(x.name)}</b>${x.year ? `<br><small>${x.year}</small>` : ""}</div><small>${x.count} Qs</small></div>`).join("") || `<p class="muted">No BCS questions added yet.</p>`;
+    const ch = c.chapters.map(x => `<div class="row" onclick='push(() => startQuiz(${bookId}, {chapter_id: ${x.id}}, ${JSON.stringify(x.name)}, "practice"))'><b>${esc(x.name)}</b><small>${x.count} Qs</small></div>`).join("") || `<p class="muted">No chapters yet.</p>`;
+    render(c.book.name, `
+      <div class="tabs">
+        <button id="tBcs" class="${bookTab === "bcs" ? "on" : ""}" onclick="bookTab='bcs';showBook(${bookId})">BCS Previous</button>
+        <button id="tCh" class="${bookTab === "ch" ? "on" : ""}" onclick="bookTab='ch';showBook(${bookId})">Chapter-wise</button>
+      </div>
+      <div class="card">${bookTab === "bcs" ? bcs : ch}</div>
+      <p class="muted" style="text-align:center">${c.total} questions in this book</p>`);
+  } catch (e) { render("Error", `<div class="msg err">${esc(e.message)}</div>`); }
+}
+
+// ---------------- Practice quiz (instant feedback) ----------------
+async function startQuiz(bookId, filter, label, mode) {
+  render(label, `<div class="card muted">Loading questions...</div>`);
+  try {
+    const qs = new URLSearchParams({ ...filter, shuffle: mode === "practice" ? "true" : "false" });
+    const r = await api(`/api/books/${bookId}/questions?${qs}`);
+    if (!r.questions.length) return render(label, `<div class="card muted">No questions here yet.</div>`);
+    quiz = { bookId, label, mode, qs: r.questions, i: 0, correct: 0, wrong: 0, answered: false };
+    showQuestion();
+  } catch (e) { render("Error", `<div class="msg err">${esc(e.message)}</div>`); }
+}
+function showQuestion() {
+  const q = quiz.qs[quiz.i]; quiz.answered = false;
+  const pct = Math.round(quiz.i / quiz.qs.length * 100);
+  render(quiz.label, `
+    <div class="progress"><div style="width:${pct}%"></div></div>
+    <div class="muted">Question ${quiz.i + 1} of ${quiz.qs.length} &middot; Correct ${quiz.correct} &middot; Wrong ${quiz.wrong}</div>
+    <div class="card">
+      ${q.bcs_exam ? `<div class="muted">${esc(q.bcs_exam)}</div>` : ""}
+      <div class="qtext">${esc(q.text)}</div>
+      ${q.options.map((o, k) => `<button class="opt" id="o${k}" onclick="answer(${k})">${"ABCD"[k]}. ${esc(o)}</button>`).join("")}
+      <div id="expl"></div>
+    </div>
+    <button class="btn hidden" id="nextBtn" onclick="nextQ()">${quiz.i + 1 < quiz.qs.length ? "Next" : "See result"}</button>
+    <button class="btn secondary" onclick="finishQuiz()">Finish now</button>`);
+}
+function answer(k) {
+  if (quiz.answered) return; quiz.answered = true;
+  const q = quiz.qs[quiz.i];
+  $("o" + q.correct).classList.add("right");
+  if (k === q.correct) quiz.correct++; else { quiz.wrong++; $("o" + k).classList.add("wrong"); }
+  if (q.explanation) $("expl").innerHTML = `<div class="msg info">${esc(q.explanation)}</div>`;
+  $("nextBtn").classList.remove("hidden");
+}
+function nextQ() { quiz.i++; quiz.i < quiz.qs.length ? showQuestion() : finishQuiz(); }
+async function finishQuiz() {
+  const total = quiz.correct + quiz.wrong;
+  if (total) api("/api/results", { method: "POST", body: { book_id: quiz.bookId, mode: quiz.mode, label: quiz.label, total, correct: quiz.correct, wrong: quiz.wrong } }).catch(() => {});
+  const b = quiz.bookId, f = quiz;
+  render("Result", `
+    <div class="card" style="text-align:center">
+      <div class="muted">${esc(f.label)}</div>
+      <div class="big">${f.correct}/${total}</div>
+      <p>Correct ${f.correct} &middot; Wrong ${f.wrong}${total ? ` &middot; ${Math.round(f.correct / total * 100)}%` : ""}</p>
+      <button class="btn" onclick="history_.pop(); showBook(${b})">Try another</button>
+      <button class="btn secondary" onclick="showHome()">Home</button>
+    </div>`, { back: false });
+}
+
+async function showHistory() {
+  try {
+    const r = await api("/api/results");
+    render("My results", `<div class="card">${r.results.map(x => `<div class="row"><div><b>${esc(x.label)}</b><br><small>${new Date(x.taken_at + "Z").toLocaleString()}</small></div><b>${x.correct}/${x.total}</b></div>`).join("") || `<p class="muted">No results yet.</p>`}</div>`);
+  } catch (e) { render("Error", `<div class="msg err">${esc(e.message)}</div>`); }
+}
+
+// ---------------- Start ----------------
+if (!S.token) showLogin();
+else if (S.pending) { const c = S.pending; S.pending = null; history_ = [showHome]; doActivate(c); }
+else showHome();
+</script>
+</body>
+</html>

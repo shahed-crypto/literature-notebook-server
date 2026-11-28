@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Literature Notebook - Admin</title>
+<style>
+  :root { --ink:#1b2430; --muted:#6b7684; --line:#e3e7ec; --bg:#f6f7f9; --brand:#1f3a5f; --ok:#1d7a46; --bad:#b3261e; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Bengali", sans-serif; color:var(--ink); background:var(--bg); font-size:14px; }
+  header { background:var(--brand); color:#fff; padding:12px 20px; display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+  header b { margin-right:16px; font-size:16px; }
+  header button { background:transparent; color:#fff; border:0; padding:8px 12px; border-radius:8px; cursor:pointer; font-size:14px; }
+  header button.on { background:rgba(255,255,255,.18); }
+  header .sp { flex:1; }
+  main { max-width:1100px; margin:0 auto; padding:20px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:18px; margin-bottom:16px; }
+  h2 { margin:0 0 12px; font-size:17px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; }
+  .stat { background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px; }
+  .stat b { display:block; font-size:26px; }
+  .stat span { color:var(--muted); }
+  label { display:block; color:var(--muted); font-size:12px; margin:8px 0 4px; }
+  input, select, textarea { width:100%; padding:9px 10px; border:1px solid var(--line); border-radius:8px; font-size:14px; font-family:inherit; }
+  textarea { min-height:60px; }
+  .form { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:0 12px; align-items:end; }
+  button.b { padding:9px 14px; border:0; border-radius:8px; background:var(--brand); color:#fff; cursor:pointer; font-size:14px; margin-top:10px; }
+  button.s { background:#fff; color:var(--brand); border:1px solid var(--brand); }
+  button.d { background:var(--bad); }
+  button.sm { padding:5px 9px; font-size:12px; margin:2px; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:500; font-size:12px; }
+  .pill { display:inline-block; padding:2px 8px; border-radius:20px; font-size:12px; }
+  .unused { background:#eef3f9; color:var(--brand); } .activated { background:#e7f5ec; color:var(--ok); }
+  .cancelled, .failed, .revoked { background:#fdecea; color:var(--bad); } .ready, .active { background:#e7f5ec; color:var(--ok); }
+  .generating { background:#fff4e0; color:#8a5a00; }
+  .msg { padding:10px 12px; border-radius:8px; margin-top:10px; }
+  .msg.err { background:#fdecea; color:var(--bad); } .msg.ok { background:#e7f5ec; color:var(--ok); } .msg.warn { background:#fff4e0; color:#8a5a00; }
+  .muted { color:var(--muted); }
+  .hidden { display:none !important; }
+  code { background:#f0f2f5; padding:1px 5px; border-radius:4px; }
+</style>
+</head>
+<body>
+<header id="nav" class="hidden">
+  <b>Literature Notebook Admin</b>
+  <button data-tab="dash">Dashboard</button>
+  <button data-tab="qr">QR codes</button>
+  <button data-tab="users">Users</button>
+  <button data-tab="questions">Questions</button>
+  <button data-tab="books">Books</button>
+  <span class="sp"></span>
+  <button onclick="logout()">Log out</button>
+</header>
+<main id="view"></main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const dt = (s) => s ? new Date(s + "Z").toLocaleString() : "";
+let TOKEN = null; try { TOKEN = localStorage.getItem("ln_admin"); } catch {}
+let BOOKS = [];
+
+async function api(path, opts = {}) {
+  const headers = {};
+  if (TOKEN) headers.Authorization = "Bearer " + TOKEN;
+  let body = opts.body;
+  if (body && !(body instanceof FormData)) { headers["Content-Type"] = "application/json"; body = JSON.stringify(body); }
+  const r = await fetch(path, { ...opts, headers, body });
+  if (r.status === 401 && !path.endsWith("/login")) { TOKEN = null; try { localStorage.removeItem("ln_admin"); } catch {} showLogin(); throw new Error("Logged out"); }
+  if (opts.raw) { if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || "Error"); return r; }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail || "Error"));
+  return data;
+}
+function flash(el, text, kind = "ok") { $(el).innerHTML = `<div class="msg ${kind}">${esc(text)}</div>`; }
+async function download(path, filename, opts = {}) {
+  const r = await api(path, { ...opts, raw: true });
+  const blob = await r.blob();
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = filename; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  return r;
+}
+async function loadBooks() { BOOKS = (await api("/admin/api/books")).books; }
+const bookOptions = (sel) => BOOKS.map(b => `<option value="${b.id}" ${b.id == sel ? "selected" : ""}>${esc(b.name)}${b.edition ? " (" + esc(b.edition) + ")" : ""}</option>`).join("");
+
+document.querySelectorAll("#nav button[data-tab]").forEach(b => b.onclick = () => go(b.dataset.tab));
+function go(tab) {
+  document.querySelectorAll("#nav button[data-tab]").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+  ({ dash: showDash, qr: showQr, users: showUsers, questions: showQuestions, books: showBooks })[tab]();
+}
+
+// ---------- Login ----------
+function showLogin() {
+  $("nav").classList.add("hidden");
+  $("view").innerHTML = `<div class="card" style="max-width:380px;margin:60px auto">
+    <h2>Admin login</h2>
+    <label>Username</label><input id="u" autocomplete="username">
+    <label>Password</label><input id="p" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')login()">
+    <button class="b" onclick="login()">Log in</button><div id="lm"></div></div>`;
+}
+async function login() {
+  try {
+    const r = await api("/admin/api/login", { method: "POST", body: { username: $("u").value, password: $("p").value } });
+    TOKEN = r.token; try { localStorage.setItem("ln_admin", TOKEN); } catch {}
+    start();
+  } catch (e) { flash("lm", e.message, "err"); }
+}
+function logout() { TOKEN = null; try { localStorage.removeItem("ln_admin"); } catch {} showLogin(); }
+async function start() { $("nav").classList.remove("hidden"); await loadBooks(); go(BOOKS.length ? "dash" : "books"); }
+
+// ---------- Dashboard ----------
+async function showDash() {
+  const s = await api("/admin/api/stats");
+  $("view").innerHTML = `
+    ${s.dev_mode ? `<div class="msg warn">DEV_MODE is ON: OTP codes are shown on screen instead of being sent by SMS. Turn it off before launch.</div>` : ""}
+    <div class="msg warn" style="${s.public_base_url.includes("localhost") ? "" : "display:none"}">PUBLIC_BASE_URL is <code>${esc(s.public_base_url)}</code>. QR codes contain this address, so set your real domain BEFORE generating codes for printing.</div>
+    <div class="grid" style="margin-top:12px">
+      <div class="stat"><b>${s.qr.unused}</b><span>QR codes unused</span></div>
+      <div class="stat"><b>${s.qr.activated}</b><span>QR codes activated</span></div>
+      <div class="stat"><b>${s.qr.cancelled}</b><span>QR codes cancelled</span></div>
+      <div class="stat"><b>${s.users}</b><span>Users</span></div>
+      <div class="stat"><b>${s.questions}</b><span>Questions</span></div>
+      <div class="stat"><b>${s.books}</b><span>Books</span></div>
+    </div>
+    <p class="muted">QR codes print with: <code>${esc(s.public_base_url)}/app#t=...</code></p>`;
+}
+
+// ---------- QR codes ----------
+let qrPoll = null;
+async function showQr() {
+  $("view").innerHTML = `
+    <div class="card"><h2>Generate QR codes</h2>
+      <div class="form">
+        <div><label>Book</label><select id="gb">${bookOptions()}</select></div>
+        <div><label>Batch name</label><input id="gn" placeholder="First Edition 2026"></div>
+        <div><label>Number of codes</label><input id="gq" type="number" value="5000" min="1"></div>
+        <div><button class="b" onclick="genBatch()">Generate</button></div>
+      </div>
+      <p class="muted">Tip: run a pilot of 500-1,000 first. Each code gets a visible serial and a hidden random token. Only a hash of the token is stored. The PDF/CSV are the only copies of the raw codes, so download them, send to the press, then click "Delete print files".</p>
+      <div id="gm"></div>
+    </div>
+    <div class="card"><h2>Batches</h2><div id="batches">Loading...</div></div>
+    <div class="card"><h2>Find a code</h2>
+      <div class="form">
+        <div><label>Serial, code, or user mobile</label><input id="qs" placeholder="ELN-B001-00042" onkeydown="if(event.key==='Enter')searchQr()"></div>
+        <div><label>Status</label><select id="qst"><option value="">Any</option><option>unused</option><option>activated</option><option>cancelled</option></select></div>
+        <div><button class="b" onclick="searchQr()">Search</button></div>
+      </div>
+      <div id="qm"></div><div id="qres"></div>
+    </div>`;
+  loadBatches();
+}
+async function genBatch() {
+  try {
+    const r = await api("/admin/api/batches", { method: "POST", body: { book_id: +$("gb").value, name: $("gn").value, quantity: +$("gq").value } });
+    flash("gm", `Batch #${r.id} started. 5,000 codes take about 30 seconds. The list below updates by itself.`);
+    loadBatches();
+  } catch (e) { flash("gm", e.message, "err"); }
+}
+async function loadBatches() {
+  clearTimeout(qrPoll);
+  if (!$("batches")) return;
+  const { batches } = await api("/admin/api/batches");
+  $("batches").innerHTML = batches.length ? `<table><tr><th>#</th><th>Book / batch</th><th>Qty</th><th>Status</th><th>Usage</th><th>Print files</th><th></th></tr>
+    ${batches.map(b => `<tr>
+      <td>${b.id}</td><td>${esc(b.book)}<br><span class="muted">${esc(b.name)} &middot; ${dt(b.created_at)}</span></td>
+      <td>${b.quantity}</td><td><span class="pill ${b.status}">${b.status}</span>${b.error ? `<br><span class="muted">${esc(b.error)}</span>` : ""}</td>
+      <td class="muted">${b.counts.activated || 0} activated<br>${b.counts.unused || 0} unused<br>${b.counts.cancelled || 0} cancelled</td>
+      <td>${b.files_purged ? `<span class="muted">Deleted</span>` : b.files.map(f => `<button class="b s sm" onclick="download('/admin/api/batches/${b.id}/file/${encodeURIComponent(f)}','${esc(f)}')">${f.endsWith(".pdf") ? "PDF" : "CSV"}</button>`).join("")}</td>
+      <td>${b.status === "ready" && !b.files_purged ? `<button class="b s sm" onclick="purge(${b.id})">Delete print files</button>` : ""}
+          ${b.status === "ready" ? `<button class="b d sm" onclick="cancelBatch(${b.id})">Cancel unused</button>` : ""}</td></tr>`).join("")}</table>` : `<p class="muted">No batches yet.</p>`;
+  if (batches.some(b => b.status === "generating")) qrPoll = setTimeout(loadBatches, 3000);
+}
+async function purge(id) {
+  if (!confirm("Delete the PDF/CSV for this batch? Make sure the press has the files. The codes keep working.")) return;
+  await api(`/admin/api/batches/${id}/purge`, { method: "POST" }); loadBatches();
+}
+async function cancelBatch(id) {
+  const reason = prompt("Cancel ALL unused codes in this batch (e.g. a print run was lost or leaked). Reason:");
+  if (reason === null) return;
+  const fd = new FormData(); fd.append("reason", reason || "Batch cancelled");
+  const r = await api(`/admin/api/batches/${id}/cancel`, { method: "POST", body: fd });
+  alert(`${r.cancelled} codes cancelled.`); loadBatches();
+}
+async function searchQr(page = 1) {
+  try {
+    const r = await api(`/admin/api/qr?q=${encodeURIComponent($("qs").value)}&status=${$("qst").value}&page=${page}`);
+    $("qres").innerHTML = `<p class="muted">${r.total} found${r.total > 50 ? ` (page ${page})` : ""}</p>
+      <table><tr><th>Serial</th><th>Book</th><th>Status</th><th>Activated by</th><th>Details</th><th></th></tr>
+      ${r.items.map(q => `<tr><td><b>${esc(q.serial)}</b></td><td>${esc(q.book)}</td><td><span class="pill ${q.status}">${q.status}</span></td>
+        <td>${esc(q.activated_by || "")}<br><span class="muted">${dt(q.activated_at)}</span></td>
+        <td class="muted">${q.cancel_reason ? esc(q.cancel_reason) : ""}${q.replaces_qr_id ? " (replacement)" : ""}</td>
+        <td>${q.status !== "cancelled" ? `<button class="b d sm" onclick="cancelQr('${esc(q.serial)}', ${!!q.activated_by})">Cancel</button>` : ""}
+            <button class="b s sm" onclick="reissueQr('${esc(q.serial)}', ${!!q.activated_by})">Re-issue</button></td></tr>`).join("")}</table>
+      ${r.total > page * 50 ? `<button class="b s" onclick="searchQr(${page + 1})">Next page</button>` : ""}`;
+  } catch (e) { flash("qm", e.message, "err"); }
+}
+async function cancelQr(serial, used) {
+  const reason = prompt(`Cancel ${serial}? Reason:`); if (reason === null) return;
+  const revoke = used && confirm("This code was already activated. Also remove the book from that user's account?");
+  await api(`/admin/api/qr/${encodeURIComponent(serial)}/cancel`, { method: "POST", body: { reason, revoke_user_access: revoke } });
+  searchQr();
+}
+async function reissueQr(serial, used) {
+  const reason = prompt(`Re-issue ${serial}: the old code is cancelled and a new sticker PDF is downloaded. Reason (e.g. complaint details):`);
+  if (reason === null) return;
+  const revoke = used && confirm("The old code was activated by someone. Remove the book from THAT account (e.g. it was stolen)?");
+  try {
+    const r = await download(`/admin/api/qr/${encodeURIComponent(serial)}/reissue`, `${serial}-replacement.pdf`, { method: "POST", body: { reason, revoke_user_access: revoke } });
+    flash("qm", `New code ${r.headers.get("X-New-Serial")} downloaded. This is the only copy, give it to the reader. Tip: you can also grant the book directly from the Users tab.`);
+    searchQr();
+  } catch (e) { flash("qm", e.message, "err"); }
+}
+
+// ---------- Users ----------
+function showUsers() {
+  $("view").innerHTML = `
+    <div class="card"><h2>Give or remove book access directly</h2>
+      <p class="muted">Use after checking a complaint (e.g. a real buyer whose code was used by someone else). No new sticker needed.</p>
+      <div class="form">
+        <div><label>Mobile number</label><input id="gm_m" placeholder="01XXXXXXXXX"></div>
+        <div><label>Book</label><select id="gm_b">${bookOptions()}</select></div>
+        <div><label>Note</label><input id="gm_n" placeholder="Complaint #, receipt..."></div>
+        <div><button class="b" onclick="grant(false)">Give access</button> <button class="b d" onclick="grant(true)">Remove access</button></div>
+      </div><div id="gmsg"></div></div>
+    <div class="card"><h2>Users</h2>
+      <div class="form"><div><label>Search by mobile</label><input id="us" onkeydown="if(event.key==='Enter')loadUsers()"></div><div><button class="b" onclick="loadUsers()">Search</button></div></div>
+      <div id="ures"></div></div>`;
+  loadUsers();
+}
+async function grant(revoke) {
+  try {
+    const r = await api("/admin/api/users/access", { method: "POST", body: { mobile: $("gm_m").value, book_id: +$("gm_b").value, note: $("gm_n").value, revoke } });
+    flash("gmsg", `${r.mobile}: access ${r.status}.`); loadUsers();
+  } catch (e) { flash("gmsg", e.message, "err"); }
+}
+async function loadUsers() {
+  const r = await api(`/admin/api/users?q=${encodeURIComponent($("us")?.value || "")}`);
+  $("ures").innerHTML = `<table><tr><th>Mobile</th><th>Joined</th><th>Books</th></tr>${r.users.map(u => `<tr><td><b>${esc(u.mobile)}</b>${u.name ? "<br>" + esc(u.name) : ""}</td><td class="muted">${dt(u.created_at)}</td>
+    <td>${u.access.map(a => `${esc(a.book)} <span class="pill ${a.status}">${a.status}</span> <span class="muted">via ${a.source}${a.note ? " - " + esc(a.note) : ""}</span>`).join("<br>") || `<span class="muted">none</span>`}</td></tr>`).join("")}</table>`;
+}
+
+// ---------- Questions ----------
+let qBook = null, editId = null;
+async function showQuestions() {
+  qBook = qBook || BOOKS[0]?.id;
+  if (!qBook) { $("view").innerHTML = `<div class="card">Add a book first.</div>`; return; }
+  $("view").innerHTML = `
+    <div class="card"><div class="form"><div><label>Book</label><select id="qb" onchange="qBook=+this.value;showQuestions()">${bookOptions(qBook)}</select></div></div></div>
+    <div class="card"><h2>Bulk upload (CSV)</h2>
+      <p class="muted">Columns: <code>chapter, bcs_exam, year, question, option_a, option_b, option_c, option_d, correct, explanation</code>.
+      <code>correct</code> can be A/B/C/D, 1-4, ক/খ/গ/ঘ, or the answer text. Leave <code>bcs_exam</code> empty for normal chapter MCQs (e.g. <code>44th BCS</code> for previous questions).
+      From Excel: File &gt; Save As &gt; "CSV UTF-8". <a href="/static/sample_questions.csv" download>Download sample file</a></p>
+      <input type="file" id="qf" accept=".csv"> <button class="b" onclick="importQ()">Upload</button><div id="im"></div></div>
+    <div class="card"><h2 id="qfh">Add a question</h2>
+      <div class="form">
+        <div><label>Chapter</label><input id="f_ch" list="chl" placeholder="English Literature"><datalist id="chl">${(BOOKS.find(b => b.id == qBook)?.chapters || []).map(c => `<option>${esc(c.name)}</option>`).join("")}</datalist></div>
+        <div><label>BCS exam (optional)</label><input id="f_bcs" placeholder="44th BCS"></div>
+        <div><label>Year (optional)</label><input id="f_y" type="number" placeholder="2022"></div>
+      </div>
+      <label>Question</label><textarea id="f_t"></textarea>
+      <div class="form">${"ABCD".split("").map(l => `<div><label>Option ${l}</label><input id="f_${l}"></div>`).join("")}</div>
+      <div class="form"><div><label>Correct</label><select id="f_c"><option>A</option><option>B</option><option>C</option><option>D</option></select></div></div>
+      <label>Explanation (optional)</label><textarea id="f_e"></textarea>
+      <button class="b" onclick="saveQ()">Save</button> <button class="b s" onclick="resetForm()">Clear</button><div id="fm"></div></div>
+    <div class="card"><h2>Questions</h2>
+      <div class="form"><div><label>Search text</label><input id="qq" onkeydown="if(event.key==='Enter')loadQ()"></div><div><button class="b" onclick="loadQ()">Search</button></div></div>
+      <div id="ql"></div></div>`;
+  loadQ();
+}
+async function importQ() {
+  const f = $("qf").files[0]; if (!f) return flash("im", "Choose a CSV file first.", "err");
+  const fd = new FormData(); fd.append("book_id", qBook); fd.append("file", f);
+  try {
+    const r = await api("/admin/api/questions/import", { method: "POST", body: fd });
+    $("im").innerHTML = `<div class="msg ${r.error_count ? "warn" : "ok"}">${r.added} questions added.${r.error_count ? ` ${r.error_count} rows skipped:<br>` + r.errors.map(esc).join("<br>") : ""}</div>`;
+    await loadBooks(); loadQ();
+  } catch (e) { flash("im", e.message, "err"); }
+}
+let QCACHE = {};
+async function loadQ(page = 1) {
+  const r = await api(`/admin/api/questions?book_id=${qBook}&q=${encodeURIComponent($("qq")?.value || "")}&page=${page}`);
+  r.items.forEach(q => QCACHE[q.id] = q);
+  $("ql").innerHTML = `<p class="muted">${r.total} questions</p><table><tr><th>Question</th><th>Chapter / BCS</th><th>Answer</th><th></th></tr>
+    ${r.items.map(q => `<tr><td>${esc(q.text)}</td><td class="muted">${esc(q.chapter || "")}<br>${esc(q.bcs_exam || "")}</td><td>${"ABCD"[q.correct]}. ${esc(q.options[q.correct])}</td>
+      <td><button class="b s sm" onclick="editQ(${q.id})">Edit</button><button class="b d sm" onclick="delQ(${q.id})">Delete</button></td></tr>`).join("")}</table>
+    ${r.total > page * 50 ? `<button class="b s" onclick="loadQ(${page + 1})">Next page</button>` : ""}`;
+}
+function editQ(id) {
+  const q = QCACHE[id]; editId = id;
+  $("f_ch").value = q.chapter || ""; $("f_bcs").value = q.bcs_exam || ""; $("f_y").value = q.year || "";
+  $("f_t").value = q.text; "ABCD".split("").forEach((l, i) => $("f_" + l).value = q.options[i]);
+  $("f_c").value = "ABCD"[q.correct]; $("f_e").value = q.explanation || "";
+  $("qfh").textContent = `Edit question #${id}`; $("qfh").scrollIntoView({ behavior: "smooth" });
+}
+function resetForm() { editId = null; $("qfh").textContent = "Add a question"; ["f_t", "f_A", "f_B", "f_C", "f_D", "f_e"].forEach(i => $(i).value = ""); }
+async function saveQ() {
+  const body = { book_id: qBook, chapter: $("f_ch").value, bcs_exam: $("f_bcs").value, year: $("f_y").value ? +$("f_y").value : null,
+    text: $("f_t").value, options: "ABCD".split("").map(l => $("f_" + l).value), correct: $("f_c").value, explanation: $("f_e").value };
+  try {
+    await api(editId ? `/admin/api/questions/${editId}` : "/admin/api/questions", { method: editId ? "PUT" : "POST", body });
+    flash("fm", editId ? "Updated. Readers see it immediately." : "Added. Readers see it immediately.");
+    resetForm(); await loadBooks(); loadQ();
+  } catch (e) { flash("fm", e.message, "err"); }
+}
+async function delQ(id) { if (confirm("Delete this question?")) { await api(`/admin/api/questions/${id}`, { method: "DELETE" }); loadQ(); } }
+
+// ---------- Books ----------
+async function showBooks() {
+  await loadBooks();
+  $("view").innerHTML = `
+    <div class="card"><h2>Add a book</h2>
+      <div class="form">
+        <div><label>Short code (used in serials)</label><input id="b_c" placeholder="ELN" maxlength="10"></div>
+        <div><label>Book name</label><input id="b_n" placeholder="English Literature Notebook"></div>
+        <div><label>Edition</label><input id="b_e" placeholder="First Edition 2026"></div>
+        <div><button class="b" onclick="addBook()">Add book</button></div>
+      </div><div id="bm"></div></div>
+    <div class="card"><h2>Books</h2><table><tr><th>Code</th><th>Name</th><th>Edition</th><th>Chapters</th></tr>
+      ${BOOKS.map(b => `<tr><td><b>${esc(b.code)}</b></td><td>${esc(b.name)}</td><td>${esc(b.edition || "")}</td><td class="muted">${b.chapters.map(c => esc(c.name)).join(", ")}</td></tr>`).join("")}</table></div>`;
+}
+async function addBook() {
+  try { await api("/admin/api/books", { method: "POST", body: { code: $("b_c").value, name: $("b_n").value, edition: $("b_e").value } }); showBooks(); }
+  catch (e) { flash("bm", e.message, "err"); }
+}
+
+TOKEN ? start().catch(showLogin) : showLogin();
+</script>
+</body>
+</html>
