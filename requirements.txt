@@ -1,0 +1,9 @@
+fastapi>=0.110
+uvicorn[standard]>=0.29
+sqlalchemy>=2.0
+reportlab>=4.0
+segno>=1.6
+httpx>=0.27
+python-multipart>=0.0.9
+# For production on PostgreSQL, also install:
+# psycopg2-binary>=2.9
