@@ -114,7 +114,6 @@ async function start() { $("nav").classList.remove("hidden"); await loadBooks();
 async function showDash() {
   const s = await api("/admin/api/stats");
   $("view").innerHTML = `
-    ${s.dev_mode ? `<div class="msg warn">DEV_MODE is ON: OTP codes are shown on screen instead of being sent by SMS. Turn it off before launch.</div>` : ""}
     <div class="msg warn" style="${s.public_base_url.includes("localhost") ? "" : "display:none"}">PUBLIC_BASE_URL is <code>${esc(s.public_base_url)}</code>. QR codes contain this address, so set your real domain BEFORE generating codes for printing.</div>
     <div class="grid" style="margin-top:12px">
       <div class="stat"><b>${s.qr.unused}</b><span>QR codes unused</span></div>
@@ -238,8 +237,16 @@ async function grant(revoke) {
 }
 async function loadUsers() {
   const r = await api(`/admin/api/users?q=${encodeURIComponent($("us")?.value || "")}`);
-  $("ures").innerHTML = `<table><tr><th>Mobile</th><th>Joined</th><th>Books</th></tr>${r.users.map(u => `<tr><td><b>${esc(u.mobile)}</b>${u.name ? "<br>" + esc(u.name) : ""}</td><td class="muted">${dt(u.created_at)}</td>
-    <td>${u.access.map(a => `${esc(a.book)} <span class="pill ${a.status}">${a.status}</span> <span class="muted">via ${a.source}${a.note ? " - " + esc(a.note) : ""}</span>`).join("<br>") || `<span class="muted">none</span>`}</td></tr>`).join("")}</table>`;
+  $("ures").innerHTML = `<div id="rpmsg"></div><table><tr><th>Mobile</th><th>Joined</th><th>Books</th><th>Password</th></tr>${r.users.map(u => `<tr><td><b>${esc(u.mobile)}</b>${u.name ? "<br>" + esc(u.name) : ""}</td><td class="muted">${dt(u.created_at)}</td>
+    <td>${u.access.map(a => `${esc(a.book)} <span class="pill ${a.status}">${a.status}</span> <span class="muted">via ${a.source}${a.note ? " - " + esc(a.note) : ""}</span>`).join("<br>") || `<span class="muted">none</span>`}</td>
+    <td>${u.has_password ? `<button class="b d" onclick="resetPw(${u.id}, '${esc(u.mobile)}')">Reset password</button>` : `<span class="muted">not set yet</span>`}</td></tr>`).join("")}</table>`;
+}
+async function resetPw(id, mobile) {
+  if (!confirm(`Reset the password for ${mobile}? They will be logged out everywhere.`)) return;
+  try {
+    const r = await api(`/admin/api/users/${id}/reset-password`, { method: "POST" });
+    flash("rpmsg", `New temporary password for ${r.mobile}: ${r.password}  (shown only once. Send it to the reader; they can change it inside the app.)`, "ok");
+  } catch (e) { flash("rpmsg", e.message, "err"); }
 }
 
 // ---------- Questions ----------

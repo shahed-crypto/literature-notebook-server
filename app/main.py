@@ -1,4 +1,4 @@
-"""Literature Notebook API: OTP login, QR book activation, question bank, admin."""
+"""Literature Notebook API: mobile+password accounts, QR book activation, question bank, admin."""
 import csv
 import hmac
 import io
@@ -8,7 +8,7 @@ import shutil
 from datetime import timedelta
 
 from fastapi import (BackgroundTasks, Depends, FastAPI, File, Form, Header,
-                     HTTPException, Query, UploadFile)
+                     HTTPException, Query, Request, UploadFile)
 from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -17,12 +17,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from . import config, qrgen
-from .db import (ActivationAttempt, AuthSession, Book, Chapter, ExamResult,
-                 OtpCode, QrBatch, QrCode, Question, SessionLocal, User,
+from .db import (ActivationAttempt, AuthAttempt, AuthSession, Book, Chapter,
+                 ExamResult, QrBatch, QrCode, Question, SessionLocal, User,
                  UserAccess, get_db, init_db, utcnow)
-from .security import (hash_qr_token, new_otp, new_qr_token, new_session_token,
-                       normalize_bd_mobile, normalize_token, sha256, TOKEN_LEN)
-from .sms import send_sms
+from .security import (hash_password, hash_qr_token, new_qr_token,
+                       new_session_token, new_temp_password, normalize_bd_mobile,
+                       normalize_token, sha256, verify_password, TOKEN_LEN)
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("litnotebook")
@@ -35,8 +35,6 @@ STATIC = config.BASE_DIR / "static"
 def _startup():
     init_db()
     config.EXPORT_DIR.mkdir(parents=True, exist_ok=True)
-    if config.DEV_MODE:
-        log.warning("DEV_MODE is ON: OTPs are returned in API responses. Turn off in production.")
     if config.ADMIN_PASSWORD == "change-me-now":
         log.warning("ADMIN_PASSWORD is the default. Set a strong one before going live.")
 
@@ -73,6 +71,10 @@ def _new_session(db: Session, user_id: int | None, is_admin: bool, ttl: timedelt
     return token
 
 
+def _cover_url(book_id: int) -> str:
+    return f"/api/books/{book_id}/cover"
+
+
 def _has_access(db: Session, user_id: int, book_id: int) -> bool:
     return db.scalar(select(UserAccess.id).where(
         UserAccess.user_id == user_id, UserAccess.book_id == book_id,
@@ -80,70 +82,112 @@ def _has_access(db: Session, user_id: int, book_id: int) -> bool:
 
 
 # --------------------------------------------------------------------------
-# Reader: OTP login
+# Reader: sign up / log in with mobile number + password
+#
+# There is no SMS. A reader makes an account with a mobile number and a
+# password of their own. What proves they bought the real book is the QR code
+# (see /api/activate below), not the phone number.
 # --------------------------------------------------------------------------
 
-class OtpRequest(BaseModel):
+class RegisterBody(BaseModel):
     mobile: str
-
-
-class OtpVerify(BaseModel):
-    mobile: str
-    code: str
+    password: str
     name: str | None = None
 
 
-@app.post("/api/auth/request-otp")
-def request_otp(body: OtpRequest, db: Session = Depends(get_db)):
+class LoginBody(BaseModel):
+    mobile: str
+    password: str
+
+
+class ChangePasswordBody(BaseModel):
+    old_password: str
+    new_password: str
+
+
+def _client_ip(request: Request) -> str:
+    # Behind Railway the real address is the LAST entry the platform appended.
+    fwd = request.headers.get("x-forwarded-for", "")
+    if fwd:
+        return fwd.split(",")[-1].strip()[:64]
+    return (request.client.host if request.client else "unknown")[:64]
+
+
+def _check_password_rules(password: str):
+    if len(password) < config.MIN_PASSWORD_LEN:
+        raise HTTPException(400, f"Password must be at least {config.MIN_PASSWORD_LEN} characters.")
+    if len(password) > 128:
+        raise HTTPException(400, "Password is too long (maximum 128 characters).")
+
+
+def _user_out(u: User) -> dict:
+    return {"id": u.id, "mobile": u.mobile, "name": u.name}
+
+
+@app.get("/api/public-config")
+def public_config():
+    return {"support": config.SUPPORT_CONTACT, "min_password": config.MIN_PASSWORD_LEN}
+
+
+@app.post("/api/auth/register")
+def register(body: RegisterBody, db: Session = Depends(get_db)):
     mobile = normalize_bd_mobile(body.mobile)
     if not mobile:
         raise HTTPException(400, "Enter a valid Bangladeshi mobile number (01XXXXXXXXX).")
-    now = utcnow()
-    last = db.scalar(select(OtpCode).where(OtpCode.mobile == mobile).order_by(OtpCode.id.desc()))
-    if last and (now - last.created_at).total_seconds() < config.OTP_MIN_INTERVAL_SECONDS:
-        raise HTTPException(429, "Please wait a minute before requesting another code.")
-    sent_last_hour = db.scalar(select(func.count(OtpCode.id)).where(
-        OtpCode.mobile == mobile, OtpCode.created_at > now - timedelta(hours=1)))
-    if sent_last_hour >= config.OTP_MAX_PER_HOUR:
-        raise HTTPException(429, "Too many codes requested. Try again in an hour.")
-
-    code = new_otp()
-    db.add(OtpCode(mobile=mobile, code_hash=sha256(mobile + ":" + code),
-                   expires_at=now + timedelta(seconds=config.OTP_TTL_SECONDS)))
-    db.commit()
-    ok = send_sms(mobile, f"Your {config.SMS_SENDER_NAME} code is {code}. "
-                          f"Valid for {config.OTP_TTL_SECONDS // 60} minutes. Do not share it.")
-    if not ok:
-        raise HTTPException(502, "Could not send SMS right now. Please try again.")
-    resp = {"ok": True, "mobile": mobile}
-    if config.DEV_MODE:
-        resp["dev_otp"] = code
-    return resp
+    _check_password_rules(body.password)
+    user = db.scalar(select(User).where(User.mobile == mobile))
+    if user and user.password_hash:
+        raise HTTPException(409, "This mobile number already has an account. Please log in.")
+    # A number with no password yet (e.g. a book granted by the publisher, or an
+    # older test account) simply gets its password set here.
+    if not user:
+        user = User(mobile=mobile)
+        db.add(user)
+    user.password_hash = hash_password(body.password)
+    if (body.name or "").strip() and not user.name:
+        user.name = body.name.strip()[:120]
+    try:
+        db.commit()
+    except IntegrityError:  # two sign-ups for the same number at the same moment
+        db.rollback()
+        raise HTTPException(409, "This mobile number already has an account. Please log in.")
+    token = _new_session(db, user.id, False, timedelta(days=config.USER_SESSION_DAYS))
+    return {"token": token, "user": _user_out(user)}
 
 
-@app.post("/api/auth/verify-otp")
-def verify_otp(body: OtpVerify, db: Session = Depends(get_db)):
+@app.post("/api/auth/login")
+def login(body: LoginBody, request: Request, db: Session = Depends(get_db)):
     mobile = normalize_bd_mobile(body.mobile)
     if not mobile:
-        raise HTTPException(400, "Invalid mobile number.")
-    otp = db.scalar(select(OtpCode).where(OtpCode.mobile == mobile, OtpCode.used.is_(False))
-                    .order_by(OtpCode.id.desc()))
-    if not otp or otp.expires_at < utcnow():
-        raise HTTPException(400, "Code expired. Please request a new one.")
-    if otp.attempts >= config.OTP_MAX_ATTEMPTS:
-        raise HTTPException(429, "Too many wrong attempts. Please request a new code.")
-    if not hmac.compare_digest(otp.code_hash, sha256(mobile + ":" + body.code.strip())):
-        otp.attempts += 1
-        db.commit()
-        raise HTTPException(400, "Wrong code.")
-    otp.used = True
+        raise HTTPException(400, "Enter a valid Bangladeshi mobile number (01XXXXXXXXX).")
+    ip, now = _client_ip(request), utcnow()
+    fails_mobile = db.scalar(select(func.count(AuthAttempt.id)).where(
+        AuthAttempt.kind == "login", AuthAttempt.success.is_(False), AuthAttempt.mobile == mobile,
+        AuthAttempt.created_at > now - timedelta(minutes=15)))
+    fails_ip = db.scalar(select(func.count(AuthAttempt.id)).where(
+        AuthAttempt.kind == "login", AuthAttempt.success.is_(False), AuthAttempt.ip == ip,
+        AuthAttempt.created_at > now - timedelta(hours=1)))
+    if fails_mobile >= config.LOGIN_FAILS_PER_MOBILE or fails_ip >= config.LOGIN_FAILS_PER_IP:
+        raise HTTPException(429, "Too many wrong attempts. Please wait 15 minutes and try again.")
     user = db.scalar(select(User).where(User.mobile == mobile))
-    if not user:
-        user = User(mobile=mobile, name=(body.name or "").strip() or None)
-        db.add(user)
+    ok = verify_password(body.password, user.password_hash if user else None)
+    db.add(AuthAttempt(kind="login", mobile=mobile, ip=ip, success=ok))
     db.commit()
+    if not ok:
+        raise HTTPException(401, "Wrong mobile number or password.")
     token = _new_session(db, user.id, False, timedelta(days=config.USER_SESSION_DAYS))
-    return {"token": token, "user": {"id": user.id, "mobile": user.mobile, "name": user.name}}
+    return {"token": token, "user": _user_out(user)}
+
+
+@app.post("/api/auth/change-password")
+def change_password(body: ChangePasswordBody, user: User = Depends(current_user),
+                    db: Session = Depends(get_db)):
+    if not verify_password(body.old_password, user.password_hash):
+        raise HTTPException(400, "Your current password is wrong.")
+    _check_password_rules(body.new_password)
+    user.password_hash = hash_password(body.new_password)
+    db.commit()
+    return {"ok": True}
 
 
 @app.post("/api/auth/logout")
@@ -162,6 +206,7 @@ def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
     return {
         "user": {"id": user.id, "mobile": user.mobile, "name": user.name},
         "books": [{"id": a.book.id, "name": a.book.name, "edition": a.book.edition,
+                   "cover": _cover_url(a.book.id),
                    "activated_at": a.granted_at.isoformat()} for a in rows],
     }
 
@@ -169,6 +214,10 @@ def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
 # --------------------------------------------------------------------------
 # Reader: QR activation (the important part)
 # --------------------------------------------------------------------------
+
+def _book_out(b: Book) -> dict:
+    return {"id": b.id, "name": b.name, "edition": b.edition, "cover": _cover_url(b.id)}
+
 
 class ActivateBody(BaseModel):
     code: str = Field(..., description="Raw code, formatted code, or full QR content")
@@ -205,14 +254,14 @@ def activate(body: ActivateBody, user: User = Depends(current_user), db: Session
     # Check 2: already used?
     if qr.status == "activated":
         if qr.activated_by_user_id == user.id:
-            return {"ok": True, "already": True, "book": {"id": qr.book.id, "name": qr.book.name},
+            return {"ok": True, "already": True, "book": _book_out(qr.book),
                     "message": "This book is already active on your account."}
         _log_attempt(db, user.id, False, "used")
         raise HTTPException(409, "This QR code has already been used. Contact the publisher.")
 
     # A user who already owns this book should not burn a second sticker.
     if _has_access(db, user.id, qr.book_id):
-        return {"ok": True, "already": True, "book": {"id": qr.book.id, "name": qr.book.name},
+        return {"ok": True, "already": True, "book": _book_out(qr.book),
                 "message": "You already have this book activated. This code was NOT used, "
                            "so it is still valid for another reader."}
 
@@ -239,8 +288,8 @@ def activate(body: ActivateBody, user: User = Depends(current_user), db: Session
     except IntegrityError:
         db.rollback()
         raise HTTPException(409, "Activation conflict. Please try again.")
-    return {"ok": True, "already": False, "book": {"id": qr.book.id, "name": qr.book.name},
-            "message": "Book activated!"}
+    return {"ok": True, "already": False, "book": _book_out(qr.book),
+            "message": "Thank you for buying the original book."}
 
 
 # --------------------------------------------------------------------------
@@ -270,12 +319,28 @@ def catalog(book_id: int, user: User = Depends(current_user), db: Session = Depe
         return int(digits) if digits else 0
     bcs_sorted = sorted(bcs, key=lambda r: (-_exam_no(r[0]), -(r[1] or 0), r[0]))
     return {
-        "book": {"id": book.id, "name": book.name, "edition": book.edition},
+        "book": _book_out(book),
         "chapters": [{"id": c.id, "name": c.name, "count": ch_counts.get(c.id, 0)}
                      for c in book.chapters if ch_counts.get(c.id)],
         "bcs_exams": [{"name": n, "year": y, "count": cnt} for n, y, cnt in bcs_sorted],
         "total": sum(ch_counts.values()),
     }
+
+
+COVERS = STATIC / "covers"
+
+
+@app.get("/api/books/{book_id}/cover")
+def book_cover(book_id: int, db: Session = Depends(get_db)):
+    """Cover picture. Put static/covers/<BOOKCODE>.jpg (or .png/.webp) to give one
+    book its own cover; every other book falls back to static/covers/default.jpg."""
+    book = db.get(Book, book_id)
+    candidates = [COVERS / f"{book.code}.{ext}" for ext in ("jpg", "jpeg", "png", "webp")] if book else []
+    candidates.append(COVERS / "default.jpg")
+    for f in candidates:
+        if f.is_file():
+            return FileResponse(f, headers={"Cache-Control": "public, max-age=3600"})
+    raise HTTPException(404, "No cover.")
 
 
 def _q_out(q: Question) -> dict:
@@ -354,7 +419,6 @@ def admin_stats(_: bool = Depends(current_admin), db: Session = Depends(get_db))
         "books": db.scalar(select(func.count(Book.id))),
         "qr": {"unused": by_status.get("unused", 0), "activated": by_status.get("activated", 0),
                "cancelled": by_status.get("cancelled", 0)},
-        "dev_mode": config.DEV_MODE,
         "public_base_url": config.PUBLIC_BASE_URL,
     }
 
@@ -592,11 +656,26 @@ def admin_users(q: str = "", _: bool = Depends(current_admin), db: Session = Dep
     for u in users:
         acc = db.scalars(select(UserAccess).where(UserAccess.user_id == u.id)).all()
         out.append({"id": u.id, "mobile": u.mobile, "name": u.name,
+                    "has_password": bool(u.password_hash),
                     "created_at": u.created_at.isoformat(),
                     "access": [{"book_id": a.book_id, "book": a.book.name, "status": a.status,
                                 "source": a.source, "note": a.note,
                                 "granted_at": a.granted_at.isoformat()} for a in acc]})
     return {"users": out}
+
+
+@app.post("/admin/api/users/{user_id}/reset-password")
+def admin_reset_password(user_id: int, _: bool = Depends(current_admin), db: Session = Depends(get_db)):
+    """For readers who forgot their password. Makes a temporary one, shown once,
+    and logs the reader out everywhere. They can change it inside the app."""
+    user = db.get(User, user_id)
+    if not user:
+        raise HTTPException(404, "User not found.")
+    temp = new_temp_password()
+    user.password_hash = hash_password(temp)
+    db.execute(AuthSession.__table__.delete().where(AuthSession.user_id == user.id))
+    db.commit()
+    return {"mobile": user.mobile, "password": temp}
 
 
 class GrantBody(BaseModel):
@@ -616,7 +695,7 @@ def admin_grant(body: GrantBody, _: bool = Depends(current_admin), db: Session =
         raise HTTPException(404, "Book not found.")
     user = db.scalar(select(User).where(User.mobile == mob))
     if not user:
-        user = User(mobile=mob)  # they can log in with OTP later and will see the book
+        user = User(mobile=mob)  # when they sign up with this number they will see the book
         db.add(user)
         db.flush()
     acc = db.scalar(select(UserAccess).where(UserAccess.user_id == user.id,

@@ -2,9 +2,11 @@
 
 The emergency MVP. It has three parts:
 
-- **Backend API** (Python / FastAPI): OTP login, QR activation, the question bank, and access control.
+- **Backend API** (Python / FastAPI): mobile-number + password accounts, QR activation, the question bank, and access control.
 - **Admin panel** at `/admin`: generate QR batches (5,000 codes take about 20 seconds), download a print-ready PDF and CSV, look up, cancel or re-issue codes, give a book to a user directly, and upload questions from Excel/CSV.
-- **Reader app** at `/app`: a mobile web app. Readers log in with OTP, scan the QR with the camera (or type the code), then practise BCS previous questions and chapter-wise MCQs. If a reader scans the sticker with the phone's normal camera, the app opens straight to activation.
+- **Reader app** at `/app`: a mobile web app. Readers sign up with a mobile number and a password of their own (no SMS, no OTP), scan the QR with the camera (or type the code), then practise BCS previous questions and chapter-wise MCQs. If a reader scans the sticker with the phone's normal camera, the app opens straight to activation.
+
+After a successful activation the reader sees the book cover and "Thank you for buying the original book". Put your cover at `static/covers/default.jpg` (or `static/covers/<BOOKCODE>.jpg` for one specific book).
 
 The reader app is a web app, so it works on any Android phone today without going through the Play Store. The native Android app can be built later on the same API, or this page can be wrapped in a WebView.
 
@@ -18,7 +20,11 @@ The reader app is a web app, so it works on any Android phone today without goin
 | Single use, atomic | One `UPDATE ... WHERE status='unused'` claims the code, and the access grant is in the same transaction. Tested with 20 people scanning one code at once: exactly 1 wins. |
 | Permanent access | Access goes in `user_access` (entitlements), tied to the mobile number. Log in on any phone and the book is there. |
 | Admin control | Cancel a code, cancel all unused codes in a batch (for a lost print run), re-issue a code (new sticker PDF), or grant/revoke a book for a mobile number. |
-| Guessing protection | 10 wrong codes per hour per user, then blocked. OTP: 1 request per minute, 5 per hour, 5 wrong tries. |
+| Guessing protection | 10 wrong codes per hour per user, then blocked. Passwords: 8 wrong tries per mobile number in 15 minutes, then a 15-minute wait. Passwords are stored as scrypt hashes. |
+
+**Forgot password?** There is no SMS, so the reader asks the publisher. In the admin panel go to **Users**, find the number, click **Reset password**, and send the temporary password shown (it appears once). The reader can change it inside the app (Account). Set `SUPPORT_CONTACT` (a phone number or WhatsApp) to show your contact on the login screen.
+
+**Please note:** the phone number is not verified (there is no SMS), so what proves a reader bought the book is the QR code, not the number.
 
 Extra behaviour: if a reader who already owns the book scans a second copy, that second code is **not** used up.
 
@@ -28,11 +34,11 @@ Error messages match the brief: "Invalid QR code", "This QR code has already bee
 
 ```bash
 pip install -r requirements.txt
-DEV_MODE=1 uvicorn app.main:app --port 8000
+uvicorn app.main:app --port 8000
 ```
 
 - Admin: http://localhost:8000/admin (admin / change-me-now)
-- Reader: http://localhost:8000/app (in DEV_MODE the OTP shows on screen)
+- Reader: http://localhost:8000/app (create an account with any 01XXXXXXXXX number)
 - Full test: `python tests/test_flow.py 5000`
 
 First steps in the admin panel: **Books** > add the book (short code e.g. `ELN`) > **Questions** > upload CSV > **QR codes** > generate.
@@ -41,7 +47,7 @@ First steps in the admin panel: **Books** > add the book (short code e.g. `ELN`)
 
 1. **Get a server and a domain.** Any VPS works (DigitalOcean, Vultr, or a local BD host), and so do Railway and Render. Point a subdomain such as `app.yourpublisher.com` to the server.
 2. **HTTPS is required.** Phone browsers only allow camera access over HTTPS. Put Caddy or Nginx with Let's Encrypt in front. With Caddy, the whole config is: `app.yourpublisher.com { reverse_proxy localhost:8000 }`.
-3. **Set the environment.** Copy `.env.example` to `.env` and set `PUBLIC_BASE_URL`, a strong `ADMIN_PASSWORD`, `DEV_MODE=0`, and your SMS gateway URL.
+3. **Set the environment.** Copy `.env.example` to `.env` and set `PUBLIC_BASE_URL`, a strong `ADMIN_PASSWORD`, and (optional) `SUPPORT_CONTACT`.
 4. **Run it:**
    ```bash
    docker build -t litnotebook .

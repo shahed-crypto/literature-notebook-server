@@ -1,6 +1,6 @@
 """End-to-end test against a running server.
 
-    DEV_MODE=1 uvicorn app.main:app --port 8000 &
+    uvicorn app.main:app --port 8000 &
     python tests/test_flow.py [quantity]
 """
 import csv
@@ -22,11 +22,15 @@ def ok(cond, label):
         sys.exit(1)
 
 
-def login_user(mobile):
-    r = c.post("/api/auth/request-otp", json={"mobile": mobile})
+PW = "secret123"
+
+
+def login_user(mobile, password=PW):
+    """Sign up (or log in if the number already has an account)."""
+    r = c.post("/api/auth/register", json={"mobile": mobile, "password": password})
+    if r.status_code == 409:
+        r = c.post("/api/auth/login", json={"mobile": mobile, "password": password})
     assert r.status_code == 200, r.text
-    otp = r.json()["dev_otp"]
-    r = c.post("/api/auth/verify-otp", json={"mobile": mobile, "code": otp})
     return {"Authorization": "Bearer " + r.json()["token"]}
 
 
@@ -59,13 +63,25 @@ ok(c.get(f"/admin/api/batches/{batch_id}/file/..%2F..%2Flitnotebook.db", headers
 
 # Users
 u1, u2, u3 = login_user("01711000001"), login_user("+8801811000002"), login_user("01911000003")
-ok(c.post("/api/auth/request-otp", json={"mobile": "12345"}).status_code == 400, "bad mobile rejected")
+ok(c.post("/api/auth/register", json={"mobile": "12345", "password": PW}).status_code == 400, "bad mobile rejected")
+ok(c.post("/api/auth/register", json={"mobile": "01711999999", "password": "123"}).status_code == 400, "short password rejected")
+ok(c.post("/api/auth/register", json={"mobile": "01711000001", "password": "another-one"}).status_code == 409, "second sign-up on a used number blocked")
+ok(c.post("/api/auth/login", json={"mobile": "01711000001", "password": "wrong-pass"}).status_code == 401, "wrong password rejected")
+ok(c.post("/api/auth/login", json={"mobile": "+8801711000001", "password": PW}).status_code == 200, "login works with +880 format")
+ok(c.post("/api/auth/login", json={"mobile": "01799999998", "password": PW}).status_code == 401, "unknown number rejected, same message")
+ok(c.get("/api/me").status_code == 401, "no token -> 401")
+ok(c.get("/api/public-config").json()["min_password"] == 6, "public config")
 ok(c.get(f"/api/books/{book_id}/catalog", headers=u1).status_code == 403, "no content before activation")
 
 # Activation
 ok(c.post("/api/activate", headers=u1, json={"code": "ABCD-EFGH-JKMN-PQRS-TVWX"}).status_code == 404, "fake code -> Invalid QR code")
 r = c.post("/api/activate", headers=u1, json={"code": rows[0]["qr_content"]})  # full URL as scanned
 ok(r.status_code == 200 and not r.json()["already"], "real code (scanned URL) activates")
+ok("original book" in r.json()["message"] and r.json()["book"]["cover"].endswith("/cover"), f"thank-you message + cover url: {r.json()['message']}")
+cv = c.get(r.json()["book"]["cover"])
+ok(cv.status_code == 200 and cv.headers["content-type"].startswith("image/"), "cover picture is served")
+ok(c.get("/api/books/9999/cover").status_code == 200, "unknown book falls back to default cover")
+ok(c.get("/api/me", headers=u1).json()["books"][0]["cover"].endswith("/cover"), "my books carry the cover")
 r = c.post("/api/activate", headers=u1, json={"code": rows[0]["code"]})
 ok(r.status_code == 200 and r.json()["already"], "same user re-scan is harmless")
 r = c.post("/api/activate", headers=u2, json={"code": rows[0]["code"].lower()})
@@ -98,6 +114,31 @@ ok(r.status_code == 200 and r.content[:4] == b"%PDF", f"reissue gives sticker PD
 ok(c.get(f"/api/books/{book_id}/catalog", headers=u1).status_code == 403, "revoked user loses access")
 c.post("/admin/api/users/access", headers=adm, json={"mobile": "01911000003", "book_id": book_id, "note": "complaint 12"})
 ok(c.get(f"/api/books/{book_id}/catalog", headers=u3).status_code == 200, "admin direct grant works")
+
+# Publisher grants a book to a number that has no account yet; the reader signs up later and sees it
+c.post("/admin/api/users/access", headers=adm, json={"mobile": "01733000007", "book_id": book_id, "note": "pre-grant"})
+late = login_user("01733000007")
+ok(c.get(f"/api/books/{book_id}/catalog", headers=late).status_code == 200, "sign-up on a pre-granted number sees the book")
+
+# Forgot password: admin resets, old password and old sessions stop working
+users = c.get("/admin/api/users", headers=adm, params={"q": "01733000007"}).json()["users"]
+ok(users[0]["has_password"] is True, "admin list shows has_password")
+r = c.post(f"/admin/api/users/{users[0]['id']}/reset-password", headers=adm)
+temp = r.json()["password"]
+ok(r.status_code == 200 and len(temp) == 8, f"admin reset gives a temp password ({temp})")
+ok(c.get("/api/me", headers=late).status_code == 401, "old session logged out after reset")
+ok(c.post("/api/auth/login", json={"mobile": "01733000007", "password": PW}).status_code == 401, "old password stops working")
+r = c.post("/api/auth/login", json={"mobile": "01733000007", "password": temp})
+ok(r.status_code == 200, "temp password works")
+h = {"Authorization": "Bearer " + r.json()["token"]}
+ok(c.post("/api/auth/change-password", headers=h, json={"old_password": "nope", "new_password": "brand-new-1"}).status_code == 400, "change password needs the right current one")
+ok(c.post("/api/auth/change-password", headers=h, json={"old_password": temp, "new_password": "brand-new-1"}).status_code == 200, "reader changes password")
+ok(c.post("/api/auth/login", json={"mobile": "01733000007", "password": "brand-new-1"}).status_code == 200, "new password works")
+
+# Password-guessing lockout: 8 wrong tries in 15 minutes, then even the right password waits
+codes = [c.post("/api/auth/login", json={"mobile": "01711000001", "password": f"guess{i}"}).status_code for i in range(10)]
+ok(codes[-1] == 429 and 429 not in codes[:7], f"password guessing locked out {codes}")
+ok(c.post("/api/auth/login", json={"mobile": "01711000001", "password": PW}).status_code == 429, "right password also waits during lockout")
 
 # Brute-force lockout
 bad = login_user("01511000009")

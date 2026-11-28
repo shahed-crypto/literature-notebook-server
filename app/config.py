@@ -21,21 +21,17 @@ PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "http://localhost:8000").rstrip("
 ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "admin")
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "change-me-now")
 
-# DEV_MODE=1 returns the OTP in the API response (no SMS needed for testing).
-# MUST be 0 in production.
-DEV_MODE = _bool("DEV_MODE", True)
+# Readers sign up with a mobile number + a password they choose. There is no
+# SMS and no OTP: the proof of purchase is the QR code inside the book.
+MIN_PASSWORD_LEN = int(os.getenv("MIN_PASSWORD_LEN", "6"))
 
-# SMS gateway. Most Bangladeshi gateways (BulkSMSBD, SSL Wireless, Alpha SMS,
-# etc.) accept a simple HTTP GET. Put their URL here with {to} and {message}
-# placeholders, e.g.
-# https://bulksmsbd.net/api/smsapi?api_key=XXX&type=text&senderid=YYY&number={to}&message={message}
-SMS_HTTP_URL = os.getenv("SMS_HTTP_URL", "")
-SMS_SENDER_NAME = os.getenv("SMS_SENDER_NAME", "Literature Notebook")
+# Shown on the login screen under "Forgot password?" (phone, WhatsApp, email...).
+SUPPORT_CONTACT = os.getenv("SUPPORT_CONTACT", "").strip()
 
-OTP_TTL_SECONDS = int(os.getenv("OTP_TTL_SECONDS", "300"))
-OTP_MAX_ATTEMPTS = int(os.getenv("OTP_MAX_ATTEMPTS", "5"))
-OTP_MIN_INTERVAL_SECONDS = int(os.getenv("OTP_MIN_INTERVAL_SECONDS", "60"))
-OTP_MAX_PER_HOUR = int(os.getenv("OTP_MAX_PER_HOUR", "5"))
+# Guessing protection for passwords.
+LOGIN_FAILS_PER_MOBILE = int(os.getenv("LOGIN_FAILS_PER_MOBILE", "8"))      # per 15 minutes
+# Backstop only: on some hosts every reader can share one address, so keep this high.
+LOGIN_FAILS_PER_IP = int(os.getenv("LOGIN_FAILS_PER_IP", "300"))            # per hour
 
 USER_SESSION_DAYS = int(os.getenv("USER_SESSION_DAYS", "180"))
 ADMIN_SESSION_HOURS = int(os.getenv("ADMIN_SESSION_HOURS", "12"))

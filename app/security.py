@@ -1,5 +1,6 @@
-"""Token, OTP and phone-number helpers."""
+"""Token, password and phone-number helpers."""
 import hashlib
+import hmac
 import re
 import secrets
 
@@ -43,8 +44,35 @@ def new_session_token() -> str:
     return secrets.token_urlsafe(32)
 
 
-def new_otp() -> str:
-    return f"{secrets.randbelow(1_000_000):06d}"
+# Passwords are hashed with scrypt (built into Python, no extra package).
+# Stored as: scrypt$N$r$p$salt_hex$hash_hex  so the cost can be raised later.
+_SCRYPT_N, _SCRYPT_R, _SCRYPT_P = 2 ** 14, 8, 1
+
+
+def hash_password(password: str) -> str:
+    salt = secrets.token_bytes(16)
+    dk = hashlib.scrypt(password.encode(), salt=salt, n=_SCRYPT_N, r=_SCRYPT_R, p=_SCRYPT_P,
+                        maxmem=64 * 1024 * 1024, dklen=32)
+    return f"scrypt${_SCRYPT_N}${_SCRYPT_R}${_SCRYPT_P}${salt.hex()}${dk.hex()}"
+
+
+def verify_password(password: str, stored: str | None) -> bool:
+    # Always do the same amount of work, so a missing user and a wrong password
+    # look identical in timing.
+    try:
+        _, n, r, p, salt, want = (stored or "").split("$")
+        dk = hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=int(n), r=int(r),
+                            p=int(p), maxmem=64 * 1024 * 1024, dklen=32)
+        return hmac.compare_digest(dk.hex(), want)
+    except (ValueError, TypeError):
+        hashlib.scrypt(password.encode(), salt=b"x" * 16, n=_SCRYPT_N, r=_SCRYPT_R, p=_SCRYPT_P,
+                       maxmem=64 * 1024 * 1024, dklen=32)
+        return False
+
+
+def new_temp_password() -> str:
+    """Easy to read out over the phone: no look-alike characters."""
+    return "".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(8))
 
 
 def normalize_bd_mobile(raw: str) -> str | None:

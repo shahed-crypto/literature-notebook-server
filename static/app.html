@@ -3,84 +3,252 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1f3a5f">
-<title>Literature Notebook</title>
+<meta name="theme-color" content="#0d7283">
+<title>Notebook · English Literature</title>
 <style>
-  :root { --ink:#1b2430; --muted:#6b7684; --line:#e3e7ec; --bg:#f6f7f9; --brand:#1f3a5f; --ok:#1d7a46; --bad:#b3261e; }
-  * { box-sizing: border-box; }
-  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Bengali", sans-serif; color:var(--ink); background:var(--bg); }
-  header { background:var(--brand); color:#fff; padding:14px 16px; display:flex; align-items:center; gap:10px; position:sticky; top:0; z-index:5; }
-  header h1 { font-size:17px; margin:0; flex:1; font-weight:600; }
-  header button { background:transparent; color:#fff; border:1px solid rgba(255,255,255,.4); border-radius:8px; padding:6px 10px; font-size:13px; }
-  main { max-width:560px; margin:0 auto; padding:16px; }
-  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:12px; }
-  label { display:block; font-size:13px; color:var(--muted); margin:10px 0 6px; }
-  input { width:100%; padding:12px; font-size:16px; border:1px solid var(--line); border-radius:10px; }
-  .btn { display:block; width:100%; padding:13px; font-size:15px; font-weight:600; border:0; border-radius:10px; background:var(--brand); color:#fff; margin-top:14px; cursor:pointer; }
-  .btn.secondary { background:#fff; color:var(--brand); border:1px solid var(--brand); }
-  .btn:disabled { opacity:.5; }
-  .row { display:flex; align-items:center; justify-content:space-between; padding:13px 2px; border-bottom:1px solid var(--line); cursor:pointer; }
-  .row:last-child { border-bottom:0; }
-  .row small { color:var(--muted); }
-  .msg { padding:12px; border-radius:10px; margin-top:12px; font-size:14px; }
-  .msg.err { background:#fdecea; color:var(--bad); }
-  .msg.ok { background:#e7f5ec; color:var(--ok); }
-  .msg.info { background:#eef3f9; color:var(--brand); }
-  .muted { color:var(--muted); font-size:13px; }
-  .tabs { display:flex; gap:8px; margin-bottom:12px; }
-  .tabs button { flex:1; padding:10px; border-radius:10px; border:1px solid var(--line); background:#fff; font-size:14px; }
-  .tabs button.on { background:var(--brand); color:#fff; border-color:var(--brand); }
-  .opt { display:block; width:100%; text-align:left; padding:13px; margin-top:8px; border:1px solid var(--line); border-radius:10px; background:#fff; font-size:15px; }
-  .opt.right { border-color:var(--ok); background:#e7f5ec; }
-  .opt.wrong { border-color:var(--bad); background:#fdecea; }
-  .qtext { font-size:17px; line-height:1.5; margin:4px 0 6px; }
-  .big { font-size:40px; font-weight:700; text-align:center; margin:8px 0; }
-  #reader { width:100%; border-radius:12px; overflow:hidden; background:#000; min-height:240px; }
+  :root {
+    --teal-950:#06323b; --teal-900:#0a4652; --teal-800:#0b5b69; --teal-700:#0d7283; --teal-600:#108496; --teal-500:#2a9aa0;
+    --teal-100:#d6eeed; --teal-50:#eef8f8;
+    --gold:#f6c928; --gold-deep:#e2a900;
+    --ink:#0e2830; --muted:#617880; --line:#dfeaea; --bg:#f2f7f7; --card:#fff;
+    --ok:#138a55; --ok-bg:#e4f6ec; --bad:#c23a30; --bad-bg:#fdebe9;
+    --radius:20px;
+    --shadow:0 14px 30px -16px rgba(8,60,72,.32), 0 2px 6px rgba(8,60,72,.05);
+  }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html { -webkit-text-size-adjust:100%; }
+  body { margin:0; background:#dde9e9; color:var(--ink); line-height:1.5;
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Bengali","Noto Sans",sans-serif; }
+  button { font:inherit; cursor:pointer; }
   .hidden { display:none !important; }
-  .progress { height:6px; background:var(--line); border-radius:3px; overflow:hidden; margin-bottom:12px; }
-  .progress div { height:100%; background:var(--brand); }
+  #app { max-width:520px; margin:0 auto; min-height:100vh; background:var(--bg); position:relative; box-shadow:0 0 60px -30px rgba(0,0,0,.4); }
+  svg.i { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+
+  /* ---------- top bar (inner pages) ---------- */
+  .bar { position:sticky; top:0; z-index:20; display:flex; align-items:center; gap:10px;
+    padding:calc(10px + env(safe-area-inset-top)) 14px 10px; background:rgba(255,255,255,.88);
+    backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); border-bottom:1px solid var(--line); }
+  .bar-title { flex:1; font-weight:700; font-size:17px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .iconbtn { width:40px; height:40px; border-radius:13px; border:0; background:var(--teal-50); color:var(--teal-800); display:grid; place-items:center; }
+  main { padding:16px 16px calc(30px + env(safe-area-inset-bottom)); }
+  main.flush { padding:0; }
+
+  /* ---------- hero ---------- */
+  .hero { position:relative; overflow:hidden; color:#fff; padding:calc(26px + env(safe-area-inset-top)) 22px 70px;
+    background:radial-gradient(120% 90% at 90% -10%, #35b5b2 0%, transparent 55%), linear-gradient(160deg,var(--teal-700),var(--teal-900) 78%); }
+  .hero.compact { padding-bottom:74px; }
+  .blob { position:absolute; border-radius:50%; background:rgba(255,255,255,.07); }
+  .b1 { width:230px; height:230px; right:-80px; top:-70px; } .b2 { width:150px; height:150px; left:-55px; bottom:-40px; }
+  .brand { position:relative; display:flex; align-items:center; gap:12px; }
+  .logo { width:46px; height:46px; border-radius:15px; background:var(--gold); color:var(--teal-950); display:grid; place-items:center; box-shadow:0 10px 20px -8px rgba(0,0,0,.45); }
+  .logo svg { width:26px; height:26px; }
+  .brand b { display:block; font-size:20px; letter-spacing:.2px; line-height:1.15; }
+  .brand span { font-size:12.5px; opacity:.82; }
+  .hero h1 { position:relative; margin:26px 0 6px; font-size:28px; line-height:1.18; }
+  .hero p { position:relative; margin:0; opacity:.88; font-size:14.5px; max-width:36ch; }
+  .hero .top { display:flex; align-items:center; justify-content:space-between; position:relative; }
+  .hero .iconbtn { background:rgba(255,255,255,.16); color:#fff; }
+  .sheet { position:relative; margin-top:-38px; background:var(--card); border-radius:30px 30px 0 0; padding:22px 20px calc(34px + env(safe-area-inset-bottom)); min-height:62vh; box-shadow:0 -12px 30px -20px rgba(0,0,0,.4); }
+  main.col { display:flex; flex-direction:column; min-height:100vh; } main.col .sheet { flex:1; min-height:0; }
+  .pull { position:relative; margin-top:-46px; padding:0 16px calc(30px + env(safe-area-inset-bottom)); }
+
+  /* ---------- forms ---------- */
+  .seg { display:flex; padding:4px; background:var(--teal-50); border-radius:16px; gap:4px; }
+  .seg button { flex:1; height:42px; border:0; border-radius:12px; background:transparent; color:var(--muted); font-weight:700; font-size:14.5px; transition:.2s; }
+  .seg button.on { background:#fff; color:var(--teal-800); box-shadow:0 4px 12px -6px rgba(8,60,72,.4); }
+  label { display:block; font-size:13px; font-weight:600; color:var(--muted); margin:16px 2px 7px; }
+  .field { display:flex; align-items:center; gap:10px; height:54px; padding:0 14px; border:1.5px solid var(--line); border-radius:16px; background:#fbfdfd; color:var(--muted); transition:.15s; }
+  .field:focus-within { border-color:var(--teal-600); box-shadow:0 0 0 4px rgba(16,132,150,.14); color:var(--teal-700); }
+  .field input { flex:1; min-width:0; height:100%; border:0; outline:0; background:transparent; font-size:16px; color:var(--ink); }
+  .eye { border:0; background:transparent; color:inherit; display:grid; place-items:center; padding:6px; margin-right:-6px; }
+  .btn { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:54px; padding:0 18px; border:0; border-radius:16px;
+    font-weight:700; font-size:16px; color:#fff; margin-top:16px; transition:transform .12s, opacity .2s;
+    background:linear-gradient(135deg,var(--teal-600),var(--teal-800)); box-shadow:0 14px 24px -14px rgba(8,90,105,.8); }
+  .btn:active { transform:scale(.985); } .btn:disabled { opacity:.55; }
+  .btn.gold { background:linear-gradient(135deg,#ffd84a,#f2b705); color:#3a2b00; box-shadow:0 14px 24px -14px rgba(200,150,0,.85); }
+  .btn.ghost { background:#fff; color:var(--teal-800); border:1.5px solid var(--teal-100); box-shadow:none; }
+  .link { display:block; margin:16px auto 0; border:0; background:transparent; color:var(--teal-700); font-weight:600; font-size:14.5px; padding:6px 10px; }
+  .fine { color:var(--muted); font-size:13px; text-align:center; margin:14px 4px 0; }
+  .msg { display:flex; gap:10px; align-items:flex-start; padding:12px 14px; border-radius:14px; margin-top:14px; font-size:14.5px; line-height:1.45; }
+  .msg.err { background:var(--bad-bg); color:var(--bad); } .msg.ok { background:var(--ok-bg); color:var(--ok); } .msg.info { background:var(--teal-50); color:var(--teal-800); }
+  .muted { color:var(--muted); font-size:13.5px; }
+
+  /* ---------- cards & lists ---------- */
+  .card { background:var(--card); border-radius:var(--radius); padding:18px; box-shadow:var(--shadow); margin-bottom:14px; }
+  .card h3 { margin:0 0 4px; font-size:17px; }
+  .cta { display:flex; align-items:center; gap:14px; width:100%; text-align:left; border:0; color:#fff; padding:18px;
+    background:linear-gradient(135deg,#ffd84a,#f2b705); color:#3a2b00; border-radius:var(--radius); box-shadow:0 18px 28px -16px rgba(200,150,0,.9); margin-bottom:16px; }
+  .cta .ic { width:52px; height:52px; border-radius:16px; background:rgba(255,255,255,.55); display:grid; place-items:center; }
+  .cta .ic svg { width:28px; height:28px; }
+  .cta b { display:block; font-size:17px; } .cta small { opacity:.8; font-size:13px; }
+  .sec { font-size:13px; font-weight:700; color:var(--muted); letter-spacing:.6px; text-transform:uppercase; margin:20px 4px 10px; }
+  .bookcard { display:flex; align-items:center; gap:14px; padding:12px; background:#fff; border-radius:var(--radius); box-shadow:var(--shadow); margin-bottom:12px; cursor:pointer; transition:transform .12s; }
+  .bookcard:active { transform:scale(.99); }
+  .thumb { width:62px; height:94px; object-fit:cover; border-radius:8px; box-shadow:0 10px 16px -8px rgba(0,0,0,.45); flex:none; background:var(--teal-100); }
+  .bookcard .meta { flex:1; min-width:0; } .bookcard b { display:block; font-size:15.5px; line-height:1.3; }
+  .chip { display:inline-block; margin-top:6px; font-size:12px; font-weight:700; padding:3px 9px; border-radius:99px; background:var(--ok-bg); color:var(--ok); }
+  .chev { color:var(--muted); }
+  .empty { text-align:center; padding:26px 18px; border:2px dashed var(--teal-100); border-radius:var(--radius); background:#fff; color:var(--muted); }
+  .empty .ico { width:60px; height:60px; margin:0 auto 10px; border-radius:20px; background:var(--teal-50); color:var(--teal-700); display:grid; place-items:center; }
+  .empty .ico svg { width:30px; height:30px; } .empty b { display:block; color:var(--ink); font-size:16px; margin-bottom:4px; }
+  .row { display:flex; align-items:center; gap:14px; padding:14px 6px; border-bottom:1px solid var(--line); cursor:pointer; }
+  .row:last-child { border-bottom:0; }
+  .row .badge { width:44px; height:44px; border-radius:14px; background:var(--teal-50); color:var(--teal-800); display:grid; place-items:center; font-weight:800; font-size:15px; flex:none; }
+  .row .t { flex:1; min-width:0; line-height:1.3; } .row .t b { display:block; font-size:15.5px; } .row .t small { color:var(--muted); font-size:12.5px; }
+  .row .n { font-size:12.5px; color:var(--muted); font-weight:600; white-space:nowrap; }
+  .row.plain { padding:16px 4px; } .row.plain .badge { width:40px; height:40px; border-radius:12px; }
+  .tabs { display:flex; padding:4px; background:#fff; border-radius:16px; gap:4px; box-shadow:var(--shadow); margin:14px 0; }
+  .tabs button { flex:1; height:44px; border:0; border-radius:12px; background:transparent; color:var(--muted); font-weight:700; font-size:14.5px; }
+  .tabs button.on { background:linear-gradient(135deg,var(--teal-600),var(--teal-800)); color:#fff; }
+  .sumcard { display:flex; gap:14px; align-items:center; }
+  .sumcard .thumb { width:54px; height:82px; }
+  .pill { display:inline-block; min-width:54px; text-align:center; font-weight:800; font-size:13.5px; padding:5px 10px; border-radius:99px; }
+  .pill.hi { background:var(--ok-bg); color:var(--ok); } .pill.mid { background:#fff4d6; color:#8a6400; } .pill.lo { background:var(--bad-bg); color:var(--bad); }
+
+  /* ---------- scanner ---------- */
+  .camwrap { position:relative; border-radius:24px; overflow:hidden; background:#051317; min-height:320px; box-shadow:var(--shadow); }
+  #reader { width:100%; min-height:320px; } #reader video { object-fit:cover; } #reader #qr-shaded-region { display:none !important; }
+  .frame { position:absolute; inset:0; display:grid; place-items:center; pointer-events:none; }
+  .finder { position:relative; width:230px; height:230px; }
+  .finder b { position:absolute; width:38px; height:38px; border:4px solid var(--gold); }
+  .finder .tl { left:0; top:0; border-right:0; border-bottom:0; border-top-left-radius:16px; } .finder .tr { right:0; top:0; border-left:0; border-bottom:0; border-top-right-radius:16px; }
+  .finder .bl { left:0; bottom:0; border-right:0; border-top:0; border-bottom-left-radius:16px; } .finder .br { right:0; bottom:0; border-left:0; border-top:0; border-bottom-right-radius:16px; }
+  .finder s { position:absolute; left:10px; right:10px; top:10px; height:3px; border-radius:3px; background:linear-gradient(90deg,transparent,var(--gold),transparent); box-shadow:0 0 14px var(--gold); animation:beam 2.2s ease-in-out infinite alternate; }
+  .camhint { position:absolute; left:0; right:0; bottom:14px; padding:0 20px; text-align:center; color:#fff; font-size:13.5px; opacity:.9; text-shadow:0 1px 6px rgba(0,0,0,.6); }
+
+  /* ---------- success ---------- */
+  .celebrate { position:relative; text-align:center; padding:8px 0 0; overflow:hidden; }
+  .coverbox { position:relative; width:196px; margin:14px auto 22px; }
+  .coverbox .img { position:relative; border-radius:12px; overflow:hidden; box-shadow:0 34px 40px -22px rgba(8,60,72,.6), 0 12px 16px -10px rgba(0,0,0,.3); animation:rise .8s cubic-bezier(.2,.8,.2,1) both; }
+  .coverbox img { display:block; width:100%; }
+  .coverbox .img::after { content:""; position:absolute; inset:0; background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.6) 50%,transparent 65%); transform:translateX(-130%); animation:shine 1.5s .6s ease-out forwards; }
+  .okbadge { position:absolute; right:-14px; top:-14px; width:50px; height:50px; border-radius:50%; background:var(--gold); color:var(--teal-950); display:grid; place-items:center; box-shadow:0 12px 20px -8px rgba(160,110,0,.7); animation:pop .5s .5s cubic-bezier(.2,1.4,.4,1) both; }
+  .okbadge svg { width:28px; height:28px; stroke-width:3; }
+  .celebrate h2 { margin:0; font-size:24px; line-height:1.25; padding:0 8px; }
+  .celebrate .bn { margin:8px 0 0; color:var(--teal-800); font-weight:600; font-size:16px; }
+  .celebrate .bk { margin:14px auto 0; color:var(--muted); font-size:14px; max-width:30ch; }
+  .confetti { position:absolute; inset:0; pointer-events:none; overflow:hidden; }
+  .confetti i { position:absolute; top:-16px; width:9px; height:14px; border-radius:3px; opacity:.95; animation:fall linear forwards; }
+
+  /* ---------- quiz ---------- */
+  .progress { height:8px; background:var(--teal-100); border-radius:8px; overflow:hidden; }
+  .progress div { height:100%; border-radius:8px; background:linear-gradient(90deg,var(--gold),#ffb300); transition:width .4s ease; }
+  .stats { display:flex; align-items:center; gap:8px; margin:12px 2px; font-size:13px; color:var(--muted); font-weight:600; }
+  .stats .sp { flex:1; }
+  .st { padding:4px 10px; border-radius:99px; font-weight:700; } .st.c { background:var(--ok-bg); color:var(--ok); } .st.w { background:var(--bad-bg); color:var(--bad); }
+  .qcard { background:#fff; border-radius:var(--radius); padding:20px 18px 14px; box-shadow:var(--shadow); }
+  .tag { display:inline-block; font-size:12px; font-weight:700; color:var(--teal-800); background:var(--teal-50); padding:4px 10px; border-radius:99px; margin-bottom:10px; }
+  .qtext { font-size:18px; line-height:1.55; font-weight:600; margin:2px 0 8px; }
+  .opt { display:flex; align-items:flex-start; gap:12px; width:100%; text-align:left; padding:13px 14px; margin-top:10px; border:1.5px solid var(--line); border-radius:16px; background:#fff; font-size:16px; color:var(--ink); transition:.15s; }
+  .opt:active { transform:scale(.99); }
+  .opt .letter { flex:none; width:32px; height:32px; border-radius:10px; display:grid; place-items:center; background:var(--teal-50); color:var(--teal-800); font-weight:800; font-size:14px; }
+  .opt .otext { flex:1; padding-top:4px; line-height:1.45; }
+  .opt .mark { flex:none; width:28px; height:28px; border-radius:50%; display:grid; place-items:center; opacity:0; margin-top:2px; } .opt .mark svg { width:16px; height:16px; stroke-width:3; }
+  .opt.locked { pointer-events:none; }
+  .opt.right { border-color:var(--ok); background:var(--ok-bg); } .opt.right .letter { background:var(--ok); color:#fff; } .opt.right .mark { opacity:1; background:var(--ok); color:#fff; animation:pop .4s; }
+  .opt.wrong { border-color:var(--bad); background:var(--bad-bg); animation:shake .4s; } .opt.wrong .letter { background:var(--bad); color:#fff; } .opt.wrong .mark { opacity:1; background:var(--bad); color:#fff; }
+  .expl { margin-top:14px; padding:14px; border-radius:14px; background:var(--teal-50); color:var(--teal-900); font-size:14.5px; line-height:1.55; animation:fade .3s; }
+  .expl b { display:block; font-size:12px; letter-spacing:.6px; text-transform:uppercase; color:var(--teal-700); margin-bottom:4px; }
+  .actionbar { position:sticky; bottom:0; margin:14px -16px 0; padding:14px 16px calc(14px + env(safe-area-inset-bottom)); background:linear-gradient(180deg,rgba(242,247,247,0),var(--bg) 35%); }
+  .actionbar .btn { margin-top:0; } .actionbar .link { margin-top:8px; }
+
+  /* ---------- result ---------- */
+  .resultcard { text-align:center; padding:26px 18px 22px; }
+  .ringwrap { position:relative; width:170px; height:170px; margin:6px auto 12px; }
+  .ring { width:100%; height:100%; transform:rotate(-90deg); fill:none; stroke-width:10; stroke-linecap:round; }
+  .ring .trk { stroke:var(--teal-100); } .ring .val { stroke:url(#g); transition:stroke-dashoffset 1.1s cubic-bezier(.2,.8,.2,1); }
+  .ringtxt { position:absolute; inset:0; display:grid; place-items:center; align-content:center; }
+  .ringtxt b { font-size:38px; line-height:1; } .ringtxt small { color:var(--muted); font-weight:600; }
+  .twoup { display:flex; gap:10px; margin:16px 0 4px; } .twoup div { flex:1; padding:12px; border-radius:16px; font-weight:700; }
+  .twoup .c { background:var(--ok-bg); color:var(--ok); } .twoup .w { background:var(--bad-bg); color:var(--bad); } .twoup span { display:block; font-size:24px; }
+
+  .spin { width:22px; height:22px; border-radius:50%; border:3px solid rgba(255,255,255,.4); border-top-color:#fff; animation:rot .7s linear infinite; }
+  .spin.dark { border-color:var(--teal-100); border-top-color:var(--teal-700); }
+  .center { display:grid; place-items:center; padding:60px 0; }
+
+  .errstate { text-align:center; padding:26px 18px 22px; } .errico { width:68px; height:68px; border-radius:50%; margin:0 auto 14px; background:var(--bad-bg); color:var(--bad); display:grid; place-items:center; }
+  .errico svg { width:32px; height:32px; stroke-width:2.6; } .errstate h3 { margin:0 0 6px; font-size:20px; } .errstate p { margin:0; color:var(--muted); font-size:15px; }
+  @keyframes beam { from { transform:translateY(0); } to { transform:translateY(204px); } }
+  @keyframes rise { from { opacity:0; transform:translateY(30px) scale(.94); } to { opacity:1; transform:none; } }
+  @keyframes shine { to { transform:translateX(130%); } }
+  @keyframes pop { from { transform:scale(.3); opacity:0; } to { transform:scale(1); opacity:1; } }
+  @keyframes shake { 20%,60% { transform:translateX(-5px); } 40%,80% { transform:translateX(5px); } }
+  @keyframes fade { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+  @keyframes fall { to { transform:translateY(520px) rotate(540deg); opacity:0; } }
+  @keyframes rot { to { transform:rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { * { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; } }
 </style>
 </head>
 <body>
-<header>
-  <button id="backBtn" class="hidden" onclick="goBack()">Back</button>
-  <h1 id="title">Literature Notebook</h1>
-  <button id="logoutBtn" class="hidden" onclick="logout()">Log out</button>
-</header>
-<main id="view"></main>
+<div id="app">
+  <header id="bar" class="bar hidden">
+    <button id="backBtn" class="iconbtn hidden" onclick="goBack()" aria-label="Back"></button>
+    <div id="title" class="bar-title"></div>
+  </header>
+  <main id="view"></main>
+</div>
 
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script>
+const ic = (d) => `<svg class="i" viewBox="0 0 24 24">${d}</svg>`;
+const I = {
+  bulb: ic('<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/>'),
+  qr: ic('<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM20 14v3M14 20h3M20 20v1"/>'),
+  left: ic('<path d="M15 18l-6-6 6-6"/>'), right: ic('<path d="M9 18l6-6-6-6"/>'),
+  phone: ic('<rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18h2"/>'),
+  lock: ic('<rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>'),
+  eye: ic('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
+  eyeoff: ic('<path d="M3 3l18 18M10.6 6.1A9.8 9.8 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.7A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 4.2-1M9.9 9.9a3 3 0 0 0 4.2 4.2"/>'),
+  check: ic('<path d="M5 12.5l4.5 4.5L19 7.5"/>'), x: ic('<path d="M6 6l12 12M18 6L6 18"/>'),
+  chart: ic('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'), user: ic('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'),
+  out: ic('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>'),
+  book: ic('<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19a2 2 0 0 1 2-2h13"/>'),
+  info: ic('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>'),
+};
+
 const S = {
   get token() { try { return localStorage.getItem("ln_token"); } catch { return null; } },
   set token(v) { try { v ? localStorage.setItem("ln_token", v) : localStorage.removeItem("ln_token"); } catch {} },
   get pending() { try { return sessionStorage.getItem("ln_pending"); } catch { return null; } },
   set pending(v) { try { v ? sessionStorage.setItem("ln_pending", v) : sessionStorage.removeItem("ln_pending"); } catch {} },
 };
-let history_ = [], scanner = null, quiz = null;
+let history_ = [], scanner = null, quiz = null, CONFIG = { support: "", min_password: 6 };
+let EXAMS = [], CHAPTERS = [], bookTab = "bcs", authMode = "login", lastMobile = "";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const GENERIC_COVER = "/api/books/0/cover";
 
 async function api(path, opts = {}) {
   const headers = { "Content-Type": "application/json" };
   if (S.token) headers.Authorization = "Bearer " + S.token;
-  const r = await fetch(path, { ...opts, headers, body: opts.body ? JSON.stringify(opts.body) : undefined });
+  let r;
+  try { r = await fetch(path, { ...opts, headers, body: opts.body ? JSON.stringify(opts.body) : undefined }); }
+  catch { throw new Error("Could not reach the server. Please check your internet and try again."); }
   const data = await r.json().catch(() => ({}));
-  if (r.status === 401 && !path.includes("/auth/")) { S.token = null; showLogin(); throw new Error(data.detail || "Please log in"); }
-  if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Something went wrong. Try again.");
+  if (r.status === 401 && !path.includes("/auth/")) { S.token = null; showAuth("login"); throw new Error(data.detail || "Please log in"); }
+  if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Something went wrong. Please try again.");
   return data;
 }
 
-function render(title, html, { back = true } = {}) {
+// bar:false = the page draws its own header (login, home)
+function render({ title = "", html, back = true, bar = true, flush = false, col = false }) {
   stopScanner();
+  $("bar").classList.toggle("hidden", !bar);
   $("title").textContent = title;
+  $("view").className = (flush ? "flush" : "") + (col ? " col" : "");
   $("view").innerHTML = html;
-  $("backBtn").classList.toggle("hidden", !back || history_.length < 2);
-  $("logoutBtn").classList.toggle("hidden", !S.token || back);
+  const showBack = bar && back && history_.length >= 2;
+  $("backBtn").classList.toggle("hidden", !showBack);
+  $("backBtn").innerHTML = I.left;
   window.scrollTo(0, 0);
 }
 function push(fn) { history_.push(fn); fn(); }
 function goBack() { history_.pop(); (history_[history_.length - 1] || showHome)(); }
+const spinner = () => `<div class="center"><div class="spin dark"></div></div>`;
+function inputField(id, icon, attrs, eye = false) {
+  return `<div class="field">${icon}<input id="${id}" ${attrs}>${eye ? `<button type="button" class="eye" onclick="togglePw('${id}', this)" aria-label="Show password">${I.eye}</button>` : ""}</div>`;
+}
+function togglePw(id, btn) { const el = $(id); const show = el.type === "password"; el.type = show ? "text" : "password"; btn.innerHTML = show ? I.eyeoff : I.eye; }
 
 // Pick up the code when the sticker is scanned with the phone's own camera app.
 (function readHash() {
@@ -88,193 +256,248 @@ function goBack() { history_.pop(); (history_[history_.length - 1] || showHome)(
   if (m) { S.pending = m[1]; history.replaceState(null, "", location.pathname); }
 })();
 
-// ---------------- Login ----------------
-function showLogin() {
-  history_ = [];
-  render("Welcome", `
-    <div class="card">
-      <h2 style="margin:0 0 4px">Literature Notebook</h2>
-      <p class="muted">Log in with your mobile number.${S.pending ? " Your book code is ready and will be activated right after login." : ""}</p>
-      <label>Mobile number</label>
-      <input id="mobile" inputmode="tel" placeholder="01XXXXXXXXX" autocomplete="tel">
-      <div id="otpBox" class="hidden">
-        <label>OTP code (sent by SMS)</label>
-        <input id="otp" inputmode="numeric" maxlength="6" placeholder="6-digit code" autocomplete="one-time-code">
+// ---------------- Sign up / log in ----------------
+function showAuth(mode = authMode) {
+  if ($("mobile")) lastMobile = $("mobile").value;
+  authMode = mode; history_ = [];
+  const reg = mode === "register";
+  render({ bar: false, flush: true, col: true, html: `
+    <section class="hero">
+      <div class="blob b1"></div><div class="blob b2"></div>
+      <div class="brand"><div class="logo">${I.bulb}</div><div><b>Notebook</b><span>English Literature &amp; BCS</span></div></div>
+      <h1>${reg ? "Create your account" : "Welcome back"}</h1>
+      <p>${reg ? "Sign up once with your mobile number, then scan the QR code inside your book." : "Log in to practise BCS previous questions and chapter-wise MCQs."}</p>
+    </section>
+    <section class="sheet">
+      <div class="seg">
+        <button class="${!reg ? "on" : ""}" onclick="showAuth('login')">Log in</button>
+        <button class="${reg ? "on" : ""}" onclick="showAuth('register')">Create account</button>
       </div>
-      <button class="btn" id="loginBtn" onclick="loginStep()">Send code</button>
-      <div id="loginMsg"></div>
-    </div>`, { back: false });
+      ${S.pending ? `<div class="msg info">${I.book}<div>Your book code is ready. It will be activated right after you ${reg ? "sign up" : "log in"}.</div></div>` : ""}
+      <label>Mobile number</label>
+      ${inputField("mobile", I.phone, `inputmode="tel" placeholder="01XXXXXXXXX" autocomplete="tel" value="${esc(lastMobile)}" onkeydown="if(event.key==='Enter')submitAuth()"`)}
+      <label>${reg ? "Choose a password" : "Password"}</label>
+      ${inputField("pw", I.lock, `type="password" placeholder="${reg ? "At least " + CONFIG.min_password + " characters" : "Your password"}" autocomplete="${reg ? "new-password" : "current-password"}" onkeydown="if(event.key==='Enter')submitAuth()"`, true)}
+      ${reg ? `<label>Confirm password</label>${inputField("pw2", I.lock, `type="password" placeholder="Type it again" autocomplete="new-password" onkeydown="if(event.key==='Enter')submitAuth()"`, true)}` : ""}
+      <button class="btn" id="authBtn" onclick="submitAuth()">${reg ? "Create account" : "Log in"}</button>
+      <div id="authMsg"></div>
+      ${reg ? `<p class="fine">Remember this password. You will use it every time you log in.</p>`
+            : `<button class="link" onclick="forgot()">Forgot password?</button><div id="forgotBox"></div>`}
+    </section>` });
 }
-let otpSent = false;
-async function loginStep() {
-  const btn = $("loginBtn"), msg = $("loginMsg"), mobile = $("mobile").value;
-  btn.disabled = true; msg.innerHTML = "";
+function forgot() {
+  $("forgotBox").innerHTML = `<div class="msg info">${I.info}<div>Please contact the publisher. They will give you a temporary password, and you can change it inside the app.${CONFIG.support ? `<br><b>${esc(CONFIG.support)}</b>` : ""}</div></div>`;
+}
+async function submitAuth() {
+  const reg = authMode === "register", btn = $("authBtn"), msg = $("authMsg");
+  const mobile = $("mobile").value, password = $("pw").value;
+  msg.innerHTML = "";
+  if (reg && password !== $("pw2").value) { msg.innerHTML = `<div class="msg err">${I.x}<div>The two passwords do not match.</div></div>`; return; }
+  btn.disabled = true; const label = btn.textContent; btn.innerHTML = `<div class="spin"></div>`;
   try {
-    if (!otpSent) {
-      const r = await api("/api/auth/request-otp", { method: "POST", body: { mobile } });
-      otpSent = true; $("otpBox").classList.remove("hidden"); $("mobile").readOnly = true;
-      btn.textContent = "Continue";
-      msg.innerHTML = `<div class="msg info">Code sent to ${esc(r.mobile)}.${r.dev_otp ? " (Test mode code: <b>" + r.dev_otp + "</b>)" : ""}</div>`;
-      $("otp").focus();
-    } else {
-      const r = await api("/api/auth/verify-otp", { method: "POST", body: { mobile, code: $("otp").value } });
-      S.token = r.token; otpSent = false;
-      history_ = [showHome];
-      if (S.pending) { const code = S.pending; S.pending = null; await doActivate(code); } else showHome();
-    }
-  } catch (e) { msg.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
-  btn.disabled = false;
+    const r = await api(reg ? "/api/auth/register" : "/api/auth/login", { method: "POST", body: { mobile, password } });
+    S.token = r.token; lastMobile = "";
+    history_ = [showHome];
+    if (S.pending) { const code = S.pending; S.pending = null; await doActivate(code); } else showHome();
+  } catch (e) {
+    btn.disabled = false; btn.textContent = label;
+    msg.innerHTML = `<div class="msg err">${I.x}<div>${esc(e.message)}</div></div>`;
+  }
 }
-async function logout() { try { await api("/api/auth/logout", { method: "POST" }); } catch {} S.token = null; showLogin(); }
+async function logout() { try { await api("/api/auth/logout", { method: "POST" }); } catch {} S.token = null; lastMobile = ""; showAuth("login"); }
 
 // ---------------- Home ----------------
 async function showHome() {
   history_ = [showHome];
-  render("Literature Notebook", `<div class="card muted">Loading...</div>`, { back: false });
+  render({ bar: false, flush: true, html: `<section class="hero compact"><div class="blob b1"></div></section>${spinner()}` });
   try {
     const me = await api("/api/me");
-    const books = me.books.map(b => `<div class="row" onclick="push(() => showBook(${b.id}))"><div><b>${esc(b.name)}</b><br><small>${esc(b.edition || "")}</small></div><span>Open</span></div>`).join("");
-    render("Literature Notebook", `
-      <div class="card">
-        <div class="muted">Logged in as ${esc(me.user.mobile)}</div>
-        <button class="btn" onclick="push(showScan)">Scan book QR code</button>
-      </div>
-      <div class="card">
-        <h3 style="margin:0 0 6px">My books</h3>
-        ${books || `<p class="muted">No books yet. Scratch the sticker inside your book and scan the QR code to unlock the question bank.</p>`}
-      </div>
-      <div class="card"><div class="row" onclick="push(showHistory)"><b>My results</b><span>View</span></div></div>`, { back: false });
-  } catch (e) { if (S.token) render("Literature Notebook", `<div class="msg err">${esc(e.message)}</div><button class="btn" onclick="showHome()">Retry</button>`, { back: false }); }
+    const books = me.books.map(b => `
+      <div class="bookcard" onclick="push(() => showBook(${b.id}))">
+        <img class="thumb" src="${esc(b.cover)}" alt="" loading="lazy">
+        <div class="meta"><b>${esc(b.name)}</b><small class="muted">${esc(b.edition || "")}</small><br><span class="chip">${I.check.replace('class="i"', 'class="i" style="width:12px;height:12px;vertical-align:-2px;stroke-width:3"')} Activated</span></div>
+        <span class="chev">${I.right}</span>
+      </div>`).join("");
+    render({ bar: false, flush: true, html: `
+      <section class="hero compact">
+        <div class="blob b1"></div><div class="blob b2"></div>
+        <div class="top"><div class="brand"><div class="logo">${I.bulb}</div><div><b>Notebook</b><span>English Literature &amp; BCS</span></div></div>
+          <button class="iconbtn" onclick="push(showAccount)" aria-label="Account">${I.user}</button></div>
+        <h1>Hello${me.user.name ? ", " + esc(me.user.name) : ""} 👋</h1>
+        <p>${esc(me.user.mobile)}</p>
+      </section>
+      <div class="pull">
+        <button class="cta" onclick="push(showScan)"><span class="ic">${I.qr}</span><span><b>Scan your book's QR code</b><small>Unlock your question bank</small></span></button>
+        <div class="sec">My books</div>
+        ${books || `<div class="empty"><div class="ico">${I.book}</div><b>No book yet</b>Scratch the sticker inside your book, then scan the QR code to unlock BCS previous questions and chapter-wise MCQs.</div>`}
+        <div class="sec">Progress</div>
+        <div class="card" style="padding:4px 14px"><div class="row plain" onclick="push(showHistory)"><div class="badge">${I.chart}</div><div class="t"><b>My results</b><small>See how you did in past practice</small></div><span class="chev">${I.right}</span></div></div>
+      </div>` });
+  } catch (e) { if (S.token) render({ bar: false, html: `<div class="msg err">${esc(e.message)}</div><button class="btn" onclick="showHome()">Try again</button>` }); }
+}
+
+// ---------------- Account ----------------
+function showAccount() {
+  render({ title: "Account", html: `
+    <div class="card"><h3>Change password</h3>
+      <label>Current password</label>${inputField("op", I.lock, `type="password" autocomplete="current-password"`, true)}
+      <label>New password</label>${inputField("np", I.lock, `type="password" placeholder="At least ${CONFIG.min_password} characters" autocomplete="new-password"`, true)}
+      <label>Confirm new password</label>${inputField("np2", I.lock, `type="password" autocomplete="new-password"`, true)}
+      <button class="btn" id="cpBtn" onclick="changePw()">Save new password</button><div id="cpMsg"></div></div>
+    <button class="btn ghost" onclick="logout()">${I.out} Log out</button>` });
+}
+async function changePw() {
+  const msg = $("cpMsg"); msg.innerHTML = "";
+  if ($("np").value !== $("np2").value) { msg.innerHTML = `<div class="msg err">${I.x}<div>The two new passwords do not match.</div></div>`; return; }
+  $("cpBtn").disabled = true;
+  try { await api("/api/auth/change-password", { method: "POST", body: { old_password: $("op").value, new_password: $("np").value } });
+    msg.innerHTML = `<div class="msg ok">${I.check}<div>Password changed.</div></div>`; ["op", "np", "np2"].forEach(i => $(i).value = "");
+  } catch (e) { msg.innerHTML = `<div class="msg err">${I.x}<div>${esc(e.message)}</div></div>`; }
+  $("cpBtn").disabled = false;
 }
 
 // ---------------- Scan + activate ----------------
 function showScan() {
-  render("Scan book QR", `
-    <div class="card">
-      <p class="muted" style="margin-top:0">Point the camera at the QR under the scratch-off sticker.</p>
-      <div id="reader"></div>
-      <div id="scanMsg"></div>
-    </div>
-    <div class="card">
-      <label style="margin-top:0">Camera not working? Type the code printed under the QR</label>
-      <input id="manual" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" autocapitalize="characters" autocomplete="off">
-      <button class="btn secondary" onclick="doActivate($('manual').value)">Activate</button>
-    </div>`);
+  render({ title: "Scan QR code", html: `
+    <div class="camwrap"><div id="reader"></div>
+      <div class="frame"><div class="finder"><b class="tl"></b><b class="tr"></b><b class="bl"></b><b class="br"></b><s></s></div></div>
+      <div class="camhint">Point the camera at the QR under the scratch-off sticker</div></div>
+    <div id="scanMsg"></div>
+    <div class="card" style="margin-top:16px"><h3>Camera not working?</h3>
+      <p class="muted" style="margin:0 0 4px">Type the code printed under the QR instead.</p>
+      <div class="field" style="margin-top:12px">${I.qr}<input id="manual" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" autocapitalize="characters" autocomplete="off" onkeydown="if(event.key==='Enter')doActivate($('manual').value)"></div>
+      <button class="btn ghost" onclick="doActivate($('manual').value)">Activate with code</button></div>` });
   startScanner();
 }
 function startScanner() {
-  if (!window.Html5Qrcode) { $("scanMsg").innerHTML = `<div class="msg err">Scanner could not load. Check your internet, or type the code below.</div>`; return; }
+  if (!window.Html5Qrcode) { $("scanMsg").innerHTML = `<div class="msg err">${I.x}<div>The scanner could not load. Check your internet, or type the code below.</div></div>`; return; }
   scanner = new Html5Qrcode("reader");
   let busy = false;
   scanner.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 230, height: 230 } },
-    (text) => { if (busy) return; busy = true; doActivate(text); },
-    () => {}
-  ).catch(() => { $("scanMsg").innerHTML = `<div class="msg err">Camera permission is needed to scan. Allow camera access, or type the code below.</div>`; });
+    (text) => { if (busy) return; busy = true; doActivate(text); }, () => {}
+  ).catch(() => { $("scanMsg").innerHTML = `<div class="msg err">${I.x}<div>Camera permission is needed to scan. Allow camera access, or type the code below.</div></div>`; });
 }
 function stopScanner() { if (scanner) { const s = scanner; scanner = null; s.stop().then(() => s.clear()).catch(() => {}); } }
 
+function confetti() {
+  const colors = ["#f6c928", "#2a9aa0", "#ffffff", "#0d7283", "#ffb300", "#8fd3cf"];
+  return `<div class="confetti">${Array.from({ length: 26 }, (_, i) => `<i style="left:${Math.round(Math.random() * 100)}%;background:${colors[i % colors.length]};animation-duration:${(2.4 + Math.random() * 2).toFixed(2)}s;animation-delay:${(Math.random() * 0.9).toFixed(2)}s"></i>`).join("")}</div>`;
+}
 async function doActivate(code) {
   if (!code || !code.trim()) return;
-  render("Activating", `<div class="card muted">Checking your code...</div>`);
+  render({ title: "Checking code", html: spinner() });
   try {
     const r = await api("/api/activate", { method: "POST", body: { code } });
     history_ = [showHome];
-    render(r.already ? "Already active" : "Book activated!", `
-      <div class="card" style="text-align:center">
-        <div class="big" style="color:var(--ok)">${r.already ? "Active" : "Done"}</div>
-        <h3>${esc(r.book.name)}</h3>
-        <p class="muted">${esc(r.message)}</p>
-        <button class="btn" onclick="push(() => showBook(${r.book.id}))">Start practising</button>
-        <button class="btn secondary" onclick="showHome()">Home</button>
-      </div>`, { back: false });
+    render({ bar: false, html: `
+      <div class="celebrate" style="padding-top:calc(30px + env(safe-area-inset-top))">
+        ${r.already ? "" : confetti()}
+        <div class="coverbox"><div class="img"><img src="${esc(r.book.cover)}" alt="Book cover"></div><div class="okbadge">${I.check}</div></div>
+        ${r.already
+          ? `<h2>This book is already on your account</h2><p class="bk">${esc(r.message)}</p>`
+          : `<h2>Thank you for buying the original book</h2><p class="bn">মূল বই কেনার জন্য আপনাকে ধন্যবাদ।</p>`}
+        <p class="bk"><b>${esc(r.book.name)}</b>${r.book.edition ? "<br>" + esc(r.book.edition) : ""}</p>
+        <div style="margin-top:22px"><button class="btn gold" onclick="push(() => showBook(${r.book.id}))">Start practising</button>
+        <button class="btn ghost" onclick="showHome()">Go to home</button></div>
+      </div>` });
   } catch (e) {
-    render("Could not activate", `
-      <div class="card">
-        <div class="msg err">${esc(e.message)}</div>
-        <button class="btn" onclick="showScan()">Try again</button>
-        <button class="btn secondary" onclick="showHome()">Home</button>
-      </div>`, { back: false });
+    render({ title: "Could not activate", back: false, html: `
+      <div class="card errstate"><div class="errico">${I.x}</div><h3>This code could not be used</h3><p>${esc(e.message)}</p>
+        <button class="btn" onclick="showScan()">Try again</button><button class="btn ghost" onclick="showHome()">Go to home</button></div>` });
   }
 }
 
 // ---------------- Book: BCS previous + chapters ----------------
-let bookTab = "bcs";
 async function showBook(bookId) {
-  render("Loading", `<div class="card muted">Loading...</div>`);
+  render({ title: "Question bank", html: spinner() });
   try {
     const c = await api(`/api/books/${bookId}/catalog`);
-    const bcs = c.bcs_exams.map(x => `<div class="row" onclick='push(() => startQuiz(${bookId}, {bcs_exam: ${JSON.stringify(x.name)}}, ${JSON.stringify(x.name)}, "bcs"))'><div><b>${esc(x.name)}</b>${x.year ? `<br><small>${x.year}</small>` : ""}</div><small>${x.count} Qs</small></div>`).join("") || `<p class="muted">No BCS questions added yet.</p>`;
-    const ch = c.chapters.map(x => `<div class="row" onclick='push(() => startQuiz(${bookId}, {chapter_id: ${x.id}}, ${JSON.stringify(x.name)}, "practice"))'><b>${esc(x.name)}</b><small>${x.count} Qs</small></div>`).join("") || `<p class="muted">No chapters yet.</p>`;
-    render(c.book.name, `
-      <div class="tabs">
-        <button id="tBcs" class="${bookTab === "bcs" ? "on" : ""}" onclick="bookTab='bcs';showBook(${bookId})">BCS Previous</button>
-        <button id="tCh" class="${bookTab === "ch" ? "on" : ""}" onclick="bookTab='ch';showBook(${bookId})">Chapter-wise</button>
-      </div>
-      <div class="card">${bookTab === "bcs" ? bcs : ch}</div>
-      <p class="muted" style="text-align:center">${c.total} questions in this book</p>`);
-  } catch (e) { render("Error", `<div class="msg err">${esc(e.message)}</div>`); }
+    EXAMS = c.bcs_exams; CHAPTERS = c.chapters;
+    const num = (n) => { const d = (n.split(" ")[0] || "").replace(/\D/g, ""); return d || "★"; };
+    const bcs = EXAMS.map((x, i) => `<div class="row" onclick="openExam(${bookId}, ${i})"><div class="badge">${esc(num(x.name))}</div><div class="t"><b>${esc(x.name)}</b>${x.year ? `<small>${x.year}</small>` : ""}</div><span class="n">${x.count} Qs</span><span class="chev">${I.right}</span></div>`).join("") || `<p class="muted" style="text-align:center">No BCS questions added yet.</p>`;
+    const ch = CHAPTERS.map((x, i) => `<div class="row" onclick="openChapter(${bookId}, ${i})"><div class="badge">${i + 1}</div><div class="t"><b>${esc(x.name)}</b></div><span class="n">${x.count} Qs</span><span class="chev">${I.right}</span></div>`).join("") || `<p class="muted" style="text-align:center">No chapters yet.</p>`;
+    render({ title: c.book.name, html: `
+      <div class="card sumcard"><img class="thumb" src="${esc(c.book.cover)}" alt=""><div><b>${esc(c.book.name)}</b><br><span class="muted">${esc(c.book.edition || "")}</span><br><span class="chip">${c.total} questions</span></div></div>
+      <div class="tabs"><button class="${bookTab === "bcs" ? "on" : ""}" onclick="bookTab='bcs';showBook(${bookId})">BCS Previous</button><button class="${bookTab === "ch" ? "on" : ""}" onclick="bookTab='ch';showBook(${bookId})">Chapter-wise</button></div>
+      <div class="card" style="padding:6px 14px">${bookTab === "bcs" ? bcs : ch}</div>` });
+  } catch (e) { render({ title: "Error", html: `<div class="msg err">${I.x}<div>${esc(e.message)}</div></div>` }); }
 }
+function openExam(bookId, i) { const x = EXAMS[i]; push(() => startQuiz(bookId, { bcs_exam: x.name }, x.name, "bcs")); }
+function openChapter(bookId, i) { const x = CHAPTERS[i]; push(() => startQuiz(bookId, { chapter_id: x.id }, x.name, "practice")); }
 
 // ---------------- Practice quiz (instant feedback) ----------------
 async function startQuiz(bookId, filter, label, mode) {
-  render(label, `<div class="card muted">Loading questions...</div>`);
+  render({ title: label, html: spinner() });
   try {
     const qs = new URLSearchParams({ ...filter, shuffle: mode === "practice" ? "true" : "false" });
     const r = await api(`/api/books/${bookId}/questions?${qs}`);
-    if (!r.questions.length) return render(label, `<div class="card muted">No questions here yet.</div>`);
+    if (!r.questions.length) return render({ title: label, html: `<div class="empty"><b>No questions here yet</b>Please check back soon.</div>` });
     quiz = { bookId, label, mode, qs: r.questions, i: 0, correct: 0, wrong: 0, answered: false };
     showQuestion();
-  } catch (e) { render("Error", `<div class="msg err">${esc(e.message)}</div>`); }
+  } catch (e) { render({ title: "Error", html: `<div class="msg err">${I.x}<div>${esc(e.message)}</div></div>` }); }
 }
 function showQuestion() {
   const q = quiz.qs[quiz.i]; quiz.answered = false;
   const pct = Math.round(quiz.i / quiz.qs.length * 100);
-  render(quiz.label, `
+  render({ title: quiz.label, html: `
     <div class="progress"><div style="width:${pct}%"></div></div>
-    <div class="muted">Question ${quiz.i + 1} of ${quiz.qs.length} &middot; Correct ${quiz.correct} &middot; Wrong ${quiz.wrong}</div>
-    <div class="card">
-      ${q.bcs_exam ? `<div class="muted">${esc(q.bcs_exam)}</div>` : ""}
+    <div class="stats"><span>Question ${quiz.i + 1} of ${quiz.qs.length}</span><span class="sp"></span><span class="st c" id="stC">${quiz.correct} correct</span><span class="st w" id="stW">${quiz.wrong} wrong</span></div>
+    <div class="qcard">
+      ${q.bcs_exam ? `<span class="tag">${esc(q.bcs_exam)}</span>` : ""}
       <div class="qtext">${esc(q.text)}</div>
-      ${q.options.map((o, k) => `<button class="opt" id="o${k}" onclick="answer(${k})">${"ABCD"[k]}. ${esc(o)}</button>`).join("")}
+      ${q.options.map((o, k) => `<button class="opt" id="o${k}" onclick="answer(${k})"><span class="letter">${"ABCD"[k]}</span><span class="otext">${esc(o)}</span><span class="mark"></span></button>`).join("")}
       <div id="expl"></div>
     </div>
-    <button class="btn hidden" id="nextBtn" onclick="nextQ()">${quiz.i + 1 < quiz.qs.length ? "Next" : "See result"}</button>
-    <button class="btn secondary" onclick="finishQuiz()">Finish now</button>`);
+    <div class="actionbar"><button class="btn hidden" id="nextBtn" onclick="nextQ()">${quiz.i + 1 < quiz.qs.length ? "Next question" : "See result"}</button>
+      <button class="link" onclick="finishQuiz()">Finish now</button></div>` });
 }
 function answer(k) {
   if (quiz.answered) return; quiz.answered = true;
   const q = quiz.qs[quiz.i];
-  $("o" + q.correct).classList.add("right");
-  if (k === q.correct) quiz.correct++; else { quiz.wrong++; $("o" + k).classList.add("wrong"); }
-  if (q.explanation) $("expl").innerHTML = `<div class="msg info">${esc(q.explanation)}</div>`;
+  document.querySelectorAll(".opt").forEach(b => b.classList.add("locked"));
+  const right = $("o" + q.correct); right.classList.add("right"); right.querySelector(".mark").innerHTML = I.check;
+  if (k === q.correct) quiz.correct++;
+  else { quiz.wrong++; const w = $("o" + k); w.classList.add("wrong"); w.querySelector(".mark").innerHTML = I.x; }
+  if (q.explanation) $("expl").innerHTML = `<div class="expl"><b>Explanation</b>${esc(q.explanation)}</div>`;
+  $("stC").textContent = quiz.correct + " correct"; $("stW").textContent = quiz.wrong + " wrong";
   $("nextBtn").classList.remove("hidden");
+  $("nextBtn").scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 function nextQ() { quiz.i++; quiz.i < quiz.qs.length ? showQuestion() : finishQuiz(); }
 async function finishQuiz() {
   const total = quiz.correct + quiz.wrong;
   if (total) api("/api/results", { method: "POST", body: { book_id: quiz.bookId, mode: quiz.mode, label: quiz.label, total, correct: quiz.correct, wrong: quiz.wrong } }).catch(() => {});
-  const b = quiz.bookId, f = quiz;
-  render("Result", `
-    <div class="card" style="text-align:center">
+  const b = quiz.bookId, f = quiz, pct = total ? Math.round(f.correct / total * 100) : 0;
+  const verdict = pct >= 80 ? "Excellent work!" : pct >= 50 ? "Good effort, keep going!" : "Keep practising, you will get there.";
+  render({ title: "Result", back: false, html: `
+    <div class="card resultcard">
       <div class="muted">${esc(f.label)}</div>
-      <div class="big">${f.correct}/${total}</div>
-      <p>Correct ${f.correct} &middot; Wrong ${f.wrong}${total ? ` &middot; ${Math.round(f.correct / total * 100)}%` : ""}</p>
-      <button class="btn" onclick="history_.pop(); showBook(${b})">Try another</button>
-      <button class="btn secondary" onclick="showHome()">Home</button>
-    </div>`, { back: false });
+      <div class="ringwrap"><svg class="ring" viewBox="0 0 120 120"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6c928"/><stop offset="1" stop-color="#108496"/></linearGradient></defs>
+        <circle class="trk" cx="60" cy="60" r="52"/><circle class="val" id="ringVal" cx="60" cy="60" r="52" stroke-dasharray="326.7" stroke-dashoffset="326.7"/></svg>
+        <div class="ringtxt"><b>${pct}%</b><small>${f.correct} of ${total}</small></div></div>
+      <h3 style="margin:0">${total ? verdict : "No answers yet"}</h3>
+      <div class="twoup"><div class="c"><span>${f.correct}</span>Correct</div><div class="w"><span>${f.wrong}</span>Wrong</div></div>
+      <button class="btn" onclick="history_.pop(); showBook(${b})">Try another set</button>
+      <button class="btn ghost" onclick="showHome()">Go to home</button>
+    </div>` });
+  setTimeout(() => { const r = $("ringVal"); if (r) r.style.strokeDashoffset = 326.7 * (1 - pct / 100); }, 80);
 }
 
 async function showHistory() {
+  render({ title: "My results", html: spinner() });
   try {
     const r = await api("/api/results");
-    render("My results", `<div class="card">${r.results.map(x => `<div class="row"><div><b>${esc(x.label)}</b><br><small>${new Date(x.taken_at + "Z").toLocaleString()}</small></div><b>${x.correct}/${x.total}</b></div>`).join("") || `<p class="muted">No results yet.</p>`}</div>`);
-  } catch (e) { render("Error", `<div class="msg err">${esc(e.message)}</div>`); }
+    const cls = (x) => { const p = x.total ? x.correct / x.total : 0; return p >= .8 ? "hi" : p >= .5 ? "mid" : "lo"; };
+    render({ title: "My results", html: `<div class="card" style="padding:6px 14px">${r.results.map(x => `<div class="row" style="cursor:default"><div class="t"><b>${esc(x.label)}</b><small>${new Date(x.taken_at + "Z").toLocaleString()}</small></div><span class="pill ${cls(x)}">${x.correct}/${x.total}</span></div>`).join("") || `<p class="muted" style="text-align:center;padding:18px 0">No results yet. Practise a set and it will show up here.</p>`}</div>` });
+  } catch (e) { render({ title: "Error", html: `<div class="msg err">${I.x}<div>${esc(e.message)}</div></div>` }); }
 }
 
 // ---------------- Start ----------------
-if (!S.token) showLogin();
-else if (S.pending) { const c = S.pending; S.pending = null; history_ = [showHome]; doActivate(c); }
-else showHome();
+fetch("/api/public-config").then(r => r.json()).then(c => { CONFIG = c; }).catch(() => {}).finally(() => {
+  if (!S.token) showAuth("login");
+  else if (S.pending) { const c = S.pending; S.pending = null; history_ = [showHome]; doActivate(c); }
+  else showHome();
+});
 </script>
 </body>
 </html>

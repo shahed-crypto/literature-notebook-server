@@ -1,8 +1,8 @@
 """Database models.
 
 Tables follow the brief: users, books, questions, qr_codes, user_access
-(entitlements), exam_results — plus a few support tables (sessions, OTPs,
-QR batches, activation attempts).
+(entitlements), exam_results — plus a few support tables (sessions, login
+attempts, QR batches, activation attempts).
 
 USER_ACCESS is the single source of truth for "who may use what". QR activation
 writes to it today; paid videos / subscriptions can write to it later with a
@@ -31,17 +31,20 @@ class User(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     mobile: Mapped[str] = mapped_column(String(20), unique=True, index=True)
     name: Mapped[str | None] = mapped_column(String(120))
+    password_hash: Mapped[str | None] = mapped_column(String(255))  # None = no password set yet
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
-class OtpCode(Base):
-    __tablename__ = "otp_codes"
+class AuthAttempt(Base):
+    """Every login / sign-up try, used to slow down password guessing."""
+    __tablename__ = "auth_attempts"
+    __table_args__ = (Index("ix_auth_mobile_time", "mobile", "created_at"),
+                      Index("ix_auth_ip_time", "ip", "created_at"))
     id: Mapped[int] = mapped_column(primary_key=True)
-    mobile: Mapped[str] = mapped_column(String(20), index=True)
-    code_hash: Mapped[str] = mapped_column(String(64))
-    expires_at: Mapped[datetime] = mapped_column(DateTime)
-    attempts: Mapped[int] = mapped_column(Integer, default=0)
-    used: Mapped[bool] = mapped_column(Boolean, default=False)
+    kind: Mapped[str] = mapped_column(String(10))  # login / register
+    mobile: Mapped[str | None] = mapped_column(String(20))
+    ip: Mapped[str | None] = mapped_column(String(64))
+    success: Mapped[bool] = mapped_column(Boolean)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
@@ -187,6 +190,17 @@ SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
 def init_db():
     Base.metadata.create_all(engine)
+    _migrate()
+
+
+def _migrate():
+    """create_all() makes missing tables but never adds columns to existing ones,
+    so a database made by an older version gets its new columns here."""
+    from sqlalchemy import inspect, text
+    cols = {c["name"] for c in inspect(engine).get_columns("users")}
+    if "password_hash" not in cols:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE users ADD COLUMN password_hash VARCHAR(255)"))
 
 
 def get_db():
