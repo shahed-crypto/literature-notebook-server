@@ -5,46 +5,75 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Literature Notebook - Admin</title>
 <style>
-  :root { --ink:#1b2430; --muted:#6b7684; --line:#e3e7ec; --bg:#f6f7f9; --brand:#1f3a5f; --ok:#1d7a46; --bad:#b3261e; }
+  :root {
+    --teal-950:#06323b; --teal-900:#0a4652; --teal-800:#0b5b69; --teal-700:#0d7283; --teal-600:#108496; --teal-500:#2a9aa0;
+    --teal-100:#d6eeed; --teal-50:#eef8f8; --gold:#f6c928; --gold-deep:#e2a900;
+    --ink:#0e2830; --muted:#617880; --line:#dfeaea; --bg:#f2f7f7; --brand:#0d7283;
+    --ok:#138a55; --ok-bg:#e4f6ec; --bad:#c23a30; --bad-bg:#fdebe9; --warn:#8a5a00; --warn-bg:#fff4d6;
+    --shadow:0 14px 30px -16px rgba(8,60,72,.32), 0 2px 6px rgba(8,60,72,.05);
+  }
   * { box-sizing:border-box; }
-  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Bengali", sans-serif; color:var(--ink); background:var(--bg); font-size:14px; }
-  header { background:var(--brand); color:#fff; padding:12px 20px; display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
-  header b { margin-right:16px; font-size:16px; }
-  header button { background:transparent; color:#fff; border:0; padding:8px 12px; border-radius:8px; cursor:pointer; font-size:14px; }
-  header button.on { background:rgba(255,255,255,.18); }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Bengali", "Noto Sans", sans-serif; color:var(--ink); background:var(--bg); font-size:14.5px; line-height:1.5; }
+  header { position:sticky; top:0; z-index:5; background:linear-gradient(135deg,var(--teal-900),var(--teal-700)); color:#fff; padding:10px 24px; display:flex; gap:6px; align-items:center; flex-wrap:wrap; box-shadow:0 10px 24px -14px rgba(6,50,59,.7); }
+  header .brand { display:flex; align-items:center; gap:12px; margin-right:22px; }
+  header .brand img { width:30px; height:45px; object-fit:cover; border-radius:5px; border:1px solid rgba(255,255,255,.3); box-shadow:0 6px 14px -6px rgba(0,0,0,.5); }
+  header .brand b { font-size:17px; letter-spacing:.1px; display:block; line-height:1.15; }
+  header .brand small { display:inline-block; margin-top:2px; background:var(--gold); color:#4a3600; font-weight:800; font-size:10.5px; padding:1px 8px; border-radius:20px; letter-spacing:.6px; text-transform:uppercase; }
+  header button { background:transparent; color:rgba(255,255,255,.85); border:0; padding:9px 15px; border-radius:12px; cursor:pointer; font-size:14.5px; font-weight:600; font-family:inherit; transition:background .15s; }
+  header button:hover { background:rgba(255,255,255,.12); }
+  header button.on { background:#fff; color:var(--teal-800); }
   header .sp { flex:1; }
-  main { max-width:1100px; margin:0 auto; padding:20px; }
-  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:18px; margin-bottom:16px; }
-  h2 { margin:0 0 12px; font-size:17px; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; }
-  .stat { background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px; }
-  .stat b { display:block; font-size:26px; }
-  .stat span { color:var(--muted); }
-  label { display:block; color:var(--muted); font-size:12px; margin:8px 0 4px; }
-  input, select, textarea { width:100%; padding:9px 10px; border:1px solid var(--line); border-radius:8px; font-size:14px; font-family:inherit; }
-  textarea { min-height:60px; }
-  .form { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:0 12px; align-items:end; }
-  button.b { padding:9px 14px; border:0; border-radius:8px; background:var(--brand); color:#fff; cursor:pointer; font-size:14px; margin-top:10px; }
-  button.s { background:#fff; color:var(--brand); border:1px solid var(--brand); }
-  button.d { background:var(--bad); }
-  button.sm { padding:5px 9px; font-size:12px; margin:2px; }
+  main { max-width:1140px; margin:0 auto; padding:24px 20px 60px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:20px; padding:22px; margin-bottom:18px; box-shadow:var(--shadow); overflow-x:auto; }
+  h2 { margin:0 0 14px; font-size:18px; color:var(--teal-900); letter-spacing:.1px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:14px; }
+  .stat { background:#fff; border:1px solid var(--line); border-radius:20px; padding:18px 20px; box-shadow:var(--shadow); position:relative; overflow:hidden; }
+  .stat::before { content:""; position:absolute; left:0; top:0; bottom:0; width:5px; background:linear-gradient(180deg,var(--teal-500),var(--teal-800)); }
+  .stat:nth-child(2)::before { background:linear-gradient(180deg,#34c78a,var(--ok)); }
+  .stat:nth-child(3)::before { background:linear-gradient(180deg,#ee8a82,var(--bad)); }
+  .stat:nth-child(4)::before { background:linear-gradient(180deg,var(--gold),var(--gold-deep)); }
+  .stat b { display:block; font-size:30px; color:var(--teal-900); line-height:1.15; }
+  .stat span { color:var(--muted); font-size:13.5px; }
+  label { display:block; color:var(--muted); font-size:12.5px; font-weight:600; margin:10px 0 5px; }
+  input, select, textarea { width:100%; padding:10px 13px; border:1.5px solid var(--line); border-radius:14px; font-size:14.5px; font-family:inherit; background:#fbfdfd; color:var(--ink); }
+  input:focus, select:focus, textarea:focus { outline:0; border-color:var(--teal-600); box-shadow:0 0 0 4px rgba(16,132,150,.14); background:#fff; }
+  input[type=file] { padding:8px; }
+  textarea { min-height:64px; }
+  .form { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:0 14px; align-items:end; }
+  button.b { padding:10px 18px; border:0; border-radius:14px; background:linear-gradient(135deg,var(--teal-600),var(--teal-800)); color:#fff; cursor:pointer; font-size:14.5px; font-weight:700; font-family:inherit; margin-top:10px; box-shadow:0 8px 16px -10px rgba(8,60,72,.8); transition:transform .1s, filter .15s; }
+  button.b:hover { filter:brightness(1.07); } button.b:active { transform:translateY(1px); }
+  button.b + button.b { margin-left:8px; }
+  button.s { background:#fff; color:var(--teal-800); border:1.5px solid var(--teal-100); box-shadow:none; }
+  button.s:hover { background:var(--teal-50); filter:none; }
+  button.d { background:linear-gradient(135deg,#d9534a,var(--bad)); }
+  button.sm { padding:6px 11px; font-size:12.5px; margin:2px; border-radius:11px; }
   table { width:100%; border-collapse:collapse; }
-  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
-  th { color:var(--muted); font-weight:500; font-size:12px; }
-  .pill { display:inline-block; padding:2px 8px; border-radius:20px; font-size:12px; }
-  .unused { background:#eef3f9; color:var(--brand); } .activated { background:#e7f5ec; color:var(--ok); }
-  .cancelled, .failed, .revoked { background:#fdecea; color:var(--bad); } .ready, .active { background:#e7f5ec; color:var(--ok); }
-  .generating { background:#fff4e0; color:#8a5a00; }
-  .msg { padding:10px 12px; border-radius:8px; margin-top:10px; }
-  .msg.err { background:#fdecea; color:var(--bad); } .msg.ok { background:#e7f5ec; color:var(--ok); } .msg.warn { background:#fff4e0; color:#8a5a00; }
+  th, td { text-align:left; padding:11px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  tr:last-child td { border-bottom:0; }
+  tbody tr:hover td, table tr:not(:first-child):hover td { background:var(--teal-50); }
+  th { color:var(--teal-800); font-weight:700; font-size:11.5px; text-transform:uppercase; letter-spacing:.6px; background:var(--teal-50); }
+  th:first-child { border-radius:12px 0 0 12px; } th:last-child { border-radius:0 12px 12px 0; }
+  .pill { display:inline-block; padding:2px 10px; border-radius:20px; font-size:12px; font-weight:700; }
+  .unused { background:var(--teal-50); color:var(--teal-800); } .activated { background:var(--ok-bg); color:var(--ok); }
+  .cancelled, .failed, .revoked { background:var(--bad-bg); color:var(--bad); } .ready, .active { background:var(--ok-bg); color:var(--ok); }
+  .generating { background:var(--warn-bg); color:var(--warn); }
+  .msg { padding:12px 14px; border-radius:14px; margin-top:12px; font-weight:500; }
+  .msg.err { background:var(--bad-bg); color:var(--bad); } .msg.ok { background:var(--ok-bg); color:var(--ok); } .msg.warn { background:var(--warn-bg); color:var(--warn); }
   .muted { color:var(--muted); }
   .hidden { display:none !important; }
-  code { background:#f0f2f5; padding:1px 5px; border-radius:4px; }
+  code { background:var(--teal-50); color:var(--teal-800); padding:1px 6px; border-radius:6px; }
+  .login { max-width:400px; margin:70px auto; padding:0; overflow:hidden; }
+  .login .hero { background:linear-gradient(135deg,var(--teal-900),var(--teal-700)); color:#fff; padding:26px 26px 22px; display:flex; gap:14px; align-items:center; }
+  .login .hero img { width:44px; height:66px; object-fit:cover; border-radius:7px; border:1px solid rgba(255,255,255,.3); box-shadow:0 10px 20px -8px rgba(0,0,0,.55); }
+  .login .hero b { font-size:20px; display:block; line-height:1.2; }
+  .login .hero small { display:inline-block; margin-top:4px; background:var(--gold); color:#4a3600; font-weight:800; font-size:11px; padding:1px 9px; border-radius:20px; letter-spacing:.6px; text-transform:uppercase; }
+  .login .body { padding:20px 26px 26px; }
+  .login .body button.b { width:100%; margin-top:16px; padding:12px; }
 </style>
 </head>
 <body>
 <header id="nav" class="hidden">
-  <b>Literature Notebook Admin</b>
+  <div class="brand"><img src="/static/covers/default.jpg" alt=""><div><b>Literature Notebook</b><small>Admin</small></div></div>
   <button data-tab="dash">Dashboard</button>
   <button data-tab="qr">QR codes</button>
   <button data-tab="users">Users</button>
@@ -94,11 +123,12 @@ function go(tab) {
 // ---------- Login ----------
 function showLogin() {
   $("nav").classList.add("hidden");
-  $("view").innerHTML = `<div class="card" style="max-width:380px;margin:60px auto">
-    <h2>Admin login</h2>
+  $("view").innerHTML = `<div class="card login">
+    <div class="hero"><img src="/static/covers/default.jpg" alt=""><div><b>Literature Notebook</b><small>Admin</small></div></div>
+    <div class="body">
     <label>Username</label><input id="u" autocomplete="username">
     <label>Password</label><input id="p" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')login()">
-    <button class="b" onclick="login()">Log in</button><div id="lm"></div></div>`;
+    <button class="b" onclick="login()">Log in</button><div id="lm"></div></div></div>`;
 }
 async function login() {
   try {
@@ -237,7 +267,7 @@ async function grant(revoke) {
 }
 async function loadUsers() {
   const r = await api(`/admin/api/users?q=${encodeURIComponent($("us")?.value || "")}`);
-  $("ures").innerHTML = `<div id="rpmsg"></div><table><tr><th>Mobile</th><th>Joined</th><th>Books</th><th>Password</th></tr>${r.users.map(u => `<tr><td><b>${esc(u.mobile)}</b>${u.name ? "<br>" + esc(u.name) : ""}${u.institution || u.department ? `<br><span class="muted">${esc([u.institution, u.department, u.passing_year].filter(Boolean).join(" · "))}</span>` : ""}</td><td class="muted">${dt(u.created_at)}</td>
+  $("ures").innerHTML = `<div id="rpmsg"></div><table><tr><th>Reader</th><th>Institution</th><th>Department</th><th>Year</th><th>Joined</th><th>Last login</th><th>Books</th><th>Password</th></tr>${r.users.map(u => `<tr><td><b>${esc(u.mobile)}</b>${u.name ? "<br>" + esc(u.name) : ""}</td><td>${esc(u.institution || "-")}</td><td>${esc(u.department || "-")}</td><td>${u.passing_year || "-"}</td><td class="muted">${dt(u.created_at)}</td><td class="muted">${u.last_login_at ? dt(u.last_login_at) : "-"}</td>
     <td>${u.access.map(a => `${esc(a.book)} <span class="pill ${a.status}">${a.status}</span> <span class="muted">via ${a.source}${a.note ? " - " + esc(a.note) : ""}</span>`).join("<br>") || `<span class="muted">none</span>`}</td>
     <td>${u.has_password ? `<button class="b d" onclick="resetPw(${u.id}, '${esc(u.mobile)}')">Reset password</button>` : `<span class="muted">not set yet</span>`}</td></tr>`).join("")}</table>`;
 }

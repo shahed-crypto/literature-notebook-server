@@ -363,6 +363,7 @@ async function showHome() {
         ${me.user.name ? "" : `<p><a href="#" style="color:#fff;text-decoration:underline" onclick="event.preventDefault();push(showAccount)">Tap here to add your name</a></p>`}
       </section>
       <div class="pull">
+        ${me.user.institution && me.user.department && me.user.passing_year ? "" : `<div class="card" style="margin:0 0 12px;cursor:pointer" onclick="push(showAccount)"><b>Complete your profile</b><div class="muted" style="font-size:13.5px;margin-top:4px">Add your name, institution, department and passing year. It takes 20 seconds. Tap here.</div></div>`}
         <button class="cta" onclick="push(showScan)"><span class="ic">${I.qr}</span><span><b>Scan your book's QR code</b><small>Unlock your question bank</small></span></button>
         <div class="sec">My books</div>
         ${books || `<div class="empty"><div class="ico">${I.book}</div><b>No book yet</b>Scratch the sticker inside your book, then scan the QR code to unlock BCS previous questions and chapter-wise MCQs.</div>`}

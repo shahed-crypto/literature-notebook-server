@@ -709,6 +709,7 @@ def admin_users(q: str = "", _: bool = Depends(current_admin), db: Session = Dep
         out.append({"id": u.id, "mobile": u.mobile, "name": u.name, "institution": u.institution,
                     "department": u.department, "passing_year": u.passing_year, "has_password": bool(u.password_hash),
                     "created_at": u.created_at.isoformat(),
+                    "last_login_at": u.last_login_at.isoformat() if u.last_login_at else None,
                     "access": [{"book_id": a.book_id, "book": a.book.name, "status": a.status,
                                 "source": a.source, "note": a.note,
                                 "granted_at": a.granted_at.isoformat()} for a in acc]})
