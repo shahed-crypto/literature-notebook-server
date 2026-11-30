@@ -224,7 +224,7 @@ const S = {
   get pending() { try { return sessionStorage.getItem("ln_pending"); } catch { return null; } },
   set pending(v) { try { v ? sessionStorage.setItem("ln_pending", v) : sessionStorage.removeItem("ln_pending"); } catch {} },
 };
-let history_ = [], scanner = null, quiz = null, CONFIG = { support: "", min_password: 6, profile_options: {} };
+let history_ = [], scanner = null, quiz = null, CONFIG = { support: "", min_password: 6 };
 let BRAND_COVER = "/static/covers/default.jpg";
 let EXAMS = [], CHAPTERS = [], bookTab = "bcs", authMode = "login", lastMobile = "";
 const $ = (id) => document.getElementById(id);
@@ -261,17 +261,22 @@ const spinner = () => `<div class="center"><div class="spin dark"></div></div>`;
 function inputField(id, icon, attrs, eye = false) {
   return `<div class="field">${icon}<input id="${id}" ${attrs}>${eye ? `<button type="button" class="eye" onclick="togglePw('${id}', this)" aria-label="Show password">${I.eye}</button>` : ""}</div>`;
 }
-const PF_LABELS = { district: "Your district", occupation: "I am a", target_exam: "I am preparing for", bought_from: "Where did you buy this book?" };
 function profileFields(u = {}) {
-  const o = CONFIG.profile_options || {};
-  return Object.keys(PF_LABELS).filter(k => (o[k] || []).length).map(k => `<label>${PF_LABELS[k]}</label>
-    <select class="sel" id="pf_${k}"><option value="">Choose...</option>${o[k].map(v => `<option${u[k] === v ? " selected" : ""}>${esc(v)}</option>`).join("")}</select>`).join("") +
-    `<label class="check"><input type="checkbox" id="pf_opt"${u.marketing_opt_in ? " checked" : ""}><span>Tell me about new books, new editions and offers from the publisher.</span></label>`;
+  return `<label>Institution <small style="font-weight:500">(current or previous)</small> <span class="req">*</span></label>
+    ${inputField("pf_institution", I.book, `value="${esc(u.institution || "")}" placeholder="e.g. University of Rajshahi" maxlength="120"`)}
+    <label>Department <span class="req">*</span></label>
+    ${inputField("pf_department", I.book, `value="${esc(u.department || "")}" placeholder="e.g. English" maxlength="80"`)}
+    <label>Passing year <small style="font-weight:500">(expected year if still studying)</small> <span class="req">*</span></label>
+    ${inputField("pf_year", I.book, `value="${u.passing_year || ""}" placeholder="e.g. 2026" inputmode="numeric" maxlength="4"`)}`;
 }
 function readProfile() {
-  const out = { marketing_opt_in: !!($("pf_opt") && $("pf_opt").checked) };
-  for (const k of Object.keys(PF_LABELS)) if ($("pf_" + k)) out[k] = $("pf_" + k).value;
-  return out;
+  return { institution: $("pf_institution").value.trim(), department: $("pf_department").value.trim(), passing_year: $("pf_year").value.trim() };
+}
+function profileMissing(p) {
+  if (!p.institution) return "Please enter your institution.";
+  if (!p.department) return "Please enter your department.";
+  if (!/^\d{4}$/.test(p.passing_year)) return "Please enter your passing year (4 digits, e.g. 2026).";
+  return "";
 }
 function togglePw(id, btn) { const el = $(id); const show = el.type === "password"; el.type = show ? "text" : "password"; btn.innerHTML = show ? I.eyeoff : I.eye; }
 
@@ -305,7 +310,7 @@ function showAuth(mode = authMode) {
       <label>${reg ? "Choose a password" : "Password"}</label>
       ${inputField("pw", I.lock, `type="password" placeholder="${reg ? "At least " + CONFIG.min_password + " characters" : "Your password"}" autocomplete="${reg ? "new-password" : "current-password"}" onkeydown="if(event.key==='Enter')submitAuth()"`, true)}
       ${reg ? `<label>Confirm password</label>${inputField("pw2", I.lock, `type="password" placeholder="Type it again" autocomplete="new-password" onkeydown="if(event.key==='Enter')submitAuth()"`, true)}` : ""}
-      ${reg ? `<details class="more"><summary>A little about you (optional)<small>Helps the publisher make better books for you.</small></summary>${profileFields()}</details>` : ""}
+      ${reg ? profileFields() : ""}
       <button class="btn" id="authBtn" onclick="submitAuth()">${reg ? "Create account" : "Log in"}</button>
       <div id="authMsg"></div>
       ${reg ? `<p class="fine">Remember this password. You will use it every time you log in.</p>`
@@ -321,6 +326,7 @@ async function submitAuth() {
   msg.innerHTML = "";
   const name = reg ? $("fname").value.trim() : "";
   if (reg && !name) { msg.innerHTML = `<div class="msg err">${I.x}<div>Please enter your name.</div></div>`; $("fname").focus(); return; }
+  if (reg) { const miss = profileMissing(readProfile()); if (miss) { msg.innerHTML = `<div class="msg err">${I.x}<div>${miss}</div></div>`; return; } }
   if (reg && password !== $("pw2").value) { msg.innerHTML = `<div class="msg err">${I.x}<div>The two passwords do not match.</div></div>`; return; }
   btn.disabled = true; const label = btn.textContent; btn.innerHTML = `<div class="spin"></div>`;
   try {
@@ -388,6 +394,8 @@ async function saveProfile() {
   const name = $("pf_name").value.trim();
   if (!name) { msg.innerHTML = `<div class="msg err">${I.x}<div>Please enter your name.</div></div>`; return; }
   $("pfBtn").disabled = true;
+  const miss = profileMissing(readProfile());
+  if (miss) { msg.innerHTML = `<div class="msg err">${I.x}<div>${miss}</div></div>`; $("pfBtn").disabled = false; return; }
   try { await api("/api/profile", { method: "POST", body: { name, ...readProfile() } });
     msg.innerHTML = `<div class="msg ok">${I.check}<div>Saved.</div></div>`;
   } catch (e) { msg.innerHTML = `<div class="msg err">${I.x}<div>${esc(e.message)}</div></div>`; }

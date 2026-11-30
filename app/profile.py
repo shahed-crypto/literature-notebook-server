@@ -1,25 +1,16 @@
-"""Optional "about you" answers. Fixed lists keep the data clean for analysis."""
+"""Reader details asked at sign-up: institution, department, passing year."""
 
-DISTRICTS = [
-    "Bagerhat", "Bandarban", "Barguna", "Barishal", "Bhola", "Bogura", "Brahmanbaria", "Chandpur",
-    "Chapainawabganj", "Chattogram", "Chuadanga", "Cumilla", "Cox's Bazar", "Dhaka", "Dinajpur",
-    "Faridpur", "Feni", "Gaibandha", "Gazipur", "Gopalganj", "Habiganj", "Jamalpur", "Jashore",
-    "Jhalokathi", "Jhenaidah", "Joypurhat", "Khagrachhari", "Khulna", "Kishoreganj", "Kurigram",
-    "Kushtia", "Lakshmipur", "Lalmonirhat", "Madaripur", "Magura", "Manikganj", "Meherpur",
-    "Moulvibazar", "Munshiganj", "Mymensingh", "Naogaon", "Narail", "Narayanganj", "Narsingdi",
-    "Natore", "Netrokona", "Nilphamari", "Noakhali", "Pabna", "Panchagarh", "Patuakhali", "Pirojpur",
-    "Rajbari", "Rajshahi", "Rangamati", "Rangpur", "Satkhira", "Shariatpur", "Sherpur", "Sirajganj",
-    "Sunamganj", "Sylhet", "Tangail", "Thakurgaon",
-]
-OCCUPATIONS = ["University student", "College student", "Job seeker", "Job holder", "Teacher", "Other"]
-TARGET_EXAMS = ["BCS", "Bank job", "Primary teacher", "NTRCA / teacher registration",
-                "University admission", "Course / class exam", "Other"]
-BOUGHT_FROM = ["Bookshop", "Online", "Book fair", "Coaching / teacher", "Friend", "Other"]
-
-FIELDS = {"district": DISTRICTS, "occupation": OCCUPATIONS,
-          "target_exam": TARGET_EXAMS, "bought_from": BOUGHT_FROM}
+MIN_YEAR, MAX_YEAR = 1980, 2045
 
 
-def clean(field: str, value):
-    """Return the value only if it is one of the allowed answers, else None."""
-    return value if isinstance(value, str) and value in FIELDS[field] else None
+def clean_text(value, limit: int) -> str | None:
+    t = " ".join((value or "").split())[:limit] if isinstance(value, str) else ""
+    return t or None
+
+
+def clean_year(value) -> int | None:
+    try:
+        y = int(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+    return y if MIN_YEAR <= y <= MAX_YEAR else None

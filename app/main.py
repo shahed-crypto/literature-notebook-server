@@ -93,20 +93,16 @@ class RegisterBody(BaseModel):
     mobile: str
     password: str
     name: str | None = None
-    district: str | None = None
-    occupation: str | None = None
-    target_exam: str | None = None
-    bought_from: str | None = None
-    marketing_opt_in: bool = False
+    institution: str | None = None
+    department: str | None = None
+    passing_year: int | str | None = None
 
 
 class ProfileBody(BaseModel):
     name: str | None = None
-    district: str | None = None
-    occupation: str | None = None
-    target_exam: str | None = None
-    bought_from: str | None = None
-    marketing_opt_in: bool | None = None
+    institution: str | None = None
+    department: str | None = None
+    passing_year: int | str | None = None
 
 
 class LoginBody(BaseModel):
@@ -135,32 +131,37 @@ def _check_password_rules(password: str):
 
 
 def _user_out(u: User) -> dict:
-    return {"id": u.id, "mobile": u.mobile, "name": u.name, "district": u.district,
-            "occupation": u.occupation, "target_exam": u.target_exam,
-            "bought_from": u.bought_from, "marketing_opt_in": bool(u.marketing_opt_in)}
+    return {"id": u.id, "mobile": u.mobile, "name": u.name, "institution": u.institution,
+            "department": u.department, "passing_year": u.passing_year}
 
 
 def _clean_name(name: str | None) -> str | None:
-    n = " ".join((name or "").split())[:80]
-    return n or None
+    return profile.clean_text(name, 80)
 
 
-def _apply_profile(user: User, body) -> None:
-    """Copy the optional answers onto the user. Unknown values are ignored."""
-    for f in profile.FIELDS:
+def _read_details(body) -> dict:
+    """Validate name, institution, department and passing year. Anything that is
+    given must be valid; what is missing is reported by the caller."""
+    out = {}
+    for f, limit, label in (("name", 80, "your name"), ("institution", 120, "your institution"),
+                            ("department", 80, "your department")):
         v = getattr(body, f, None)
-        if v == "":                      # reader chose "Choose..." = clear the answer
-            setattr(user, f, None)
-        elif v is not None and profile.clean(f, v):
-            setattr(user, f, v)          # unknown values are ignored, old answer stays
-    if body.marketing_opt_in is not None:
-        user.marketing_opt_in = bool(body.marketing_opt_in)
+        if v is not None:
+            t = profile.clean_text(v, limit)
+            if not t:
+                raise HTTPException(400, f"Please enter {label}.")
+            out[f] = t
+    if body.passing_year is not None:
+        y = profile.clean_year(body.passing_year)
+        if not y:
+            raise HTTPException(400, f"Enter a valid passing year ({profile.MIN_YEAR}-{profile.MAX_YEAR}).")
+        out["passing_year"] = y
+    return out
 
 
 @app.get("/api/public-config")
 def public_config():
-    return {"support": config.SUPPORT_CONTACT, "min_password": config.MIN_PASSWORD_LEN,
-            "profile_options": profile.FIELDS}
+    return {"support": config.SUPPORT_CONTACT, "min_password": config.MIN_PASSWORD_LEN}
 
 
 @app.post("/api/auth/register")
@@ -172,18 +173,19 @@ def register(body: RegisterBody, db: Session = Depends(get_db)):
     user = db.scalar(select(User).where(User.mobile == mobile))
     if user and user.password_hash:
         raise HTTPException(409, "This mobile number already has an account. Please log in.")
-    if not _clean_name(body.name) and not (user and user.name):
-        raise HTTPException(400, "Please enter your name.")
+    details = _read_details(body)
+    for f, label in (("name", "your name"), ("institution", "your institution"),
+                     ("department", "your department"), ("passing_year", "your passing year")):
+        if f not in details:
+            raise HTTPException(400, f"Please enter {label}.")
     # A number with no password yet (e.g. a book granted by the publisher, or an
     # older test account) simply gets its password set here.
     if not user:
         user = User(mobile=mobile)
         db.add(user)
-    name = _clean_name(body.name)
     user.password_hash = hash_password(body.password)
-    if name:
-        user.name = name
-    _apply_profile(user, body)
+    for f, v in details.items():
+        setattr(user, f, v)
     user.last_login_at = utcnow()
     try:
         db.commit()
@@ -222,12 +224,8 @@ def login(body: LoginBody, request: Request, db: Session = Depends(get_db)):
 
 @app.post("/api/profile")
 def update_profile(body: ProfileBody, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    if body.name is not None:
-        name = _clean_name(body.name)
-        if not name:
-            raise HTTPException(400, "Please enter your name.")
-        user.name = name
-    _apply_profile(user, body)
+    for f, v in _read_details(body).items():
+        setattr(user, f, v)
     db.commit()
     return {"user": _user_out(user)}
 
@@ -708,8 +706,8 @@ def admin_users(q: str = "", _: bool = Depends(current_admin), db: Session = Dep
     out = []
     for u in users:
         acc = db.scalars(select(UserAccess).where(UserAccess.user_id == u.id)).all()
-        out.append({"id": u.id, "mobile": u.mobile, "name": u.name, "district": u.district,
-                    "target_exam": u.target_exam, "has_password": bool(u.password_hash),
+        out.append({"id": u.id, "mobile": u.mobile, "name": u.name, "institution": u.institution,
+                    "department": u.department, "passing_year": u.passing_year, "has_password": bool(u.password_hash),
                     "created_at": u.created_at.isoformat(),
                     "access": [{"book_id": a.book_id, "book": a.book.name, "status": a.status,
                                 "source": a.source, "note": a.note,
@@ -726,16 +724,16 @@ def admin_users_csv(_: bool = Depends(current_admin), db: Session = Depends(get_
     buf = io.StringIO()
     buf.write("\ufeff")  # so Excel shows Bangla names correctly
     w = csv.writer(buf)
-    w.writerow(["mobile", "name", "district", "occupation", "target_exam", "bought_from",
-                "wants_updates", "joined", "last_login", "books", "first_activation",
+    w.writerow(["mobile", "name", "institution", "department", "passing_year",
+                "joined", "last_login", "books", "first_activation",
                 "practice_sessions", "questions_answered", "correct_percent", "last_practice"])
     for u in db.scalars(select(User).order_by(User.id)):
         acc = db.scalars(select(UserAccess).where(UserAccess.user_id == u.id,
                                                   UserAccess.status == "active")).all()
         q = quiz.get(u.id)
         total = int(q[2] or 0) if q else 0
-        w.writerow([u.mobile, u.name or "", u.district or "", u.occupation or "", u.target_exam or "",
-                    u.bought_from or "", "yes" if u.marketing_opt_in else "no", u.created_at.date(),
+        w.writerow([u.mobile, u.name or "", u.institution or "", u.department or "",
+                    u.passing_year or "", u.created_at.date(),
                     u.last_login_at.date() if u.last_login_at else "",
                     "; ".join(a.book.name for a in acc),
                     min((a.granted_at for a in acc), default="") and min(a.granted_at for a in acc).date(),

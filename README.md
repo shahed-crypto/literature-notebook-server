@@ -75,8 +75,7 @@ The PDF is A4 with 24 stickers per page (4 x 6, dashed cut lines), so 5,000 code
 Timed model tests with auto-submit, the native Android app, and Phase 2 items (payments, videos). The `user_access.source` column already allows `payment`, so paid access can be added later without changing the schema.
 
 ## Reader details (for analysis)
-Sign-up asks for a name (required) and optional answers: district, occupation, exam being
-prepared for, where the book was bought, and a "send me updates" tick-box. The lists live in
-`app/profile.py`. In the admin panel, Users tab, "Download all readers (Excel)" gives one row per
-reader with those answers plus books, practice sessions and score. Tip: make one QR batch per
+Sign-up asks for: name, institution (current or previous), department and passing year. All are
+required. In the admin panel, Users tab, "Download all readers (Excel)" gives one row per reader
+with those details plus books, practice sessions and score. Tip: make one QR batch per
 shop/distributor and name the batch after it, so activations show where books actually sell.

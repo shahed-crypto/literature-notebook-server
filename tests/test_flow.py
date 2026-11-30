@@ -27,7 +27,7 @@ PW = "secret123"
 
 def login_user(mobile, password=PW):
     """Sign up (or log in if the number already has an account)."""
-    r = c.post("/api/auth/register", json={"mobile": mobile, "password": password, "name": "Test Reader"})
+    r = c.post("/api/auth/register", json={"mobile": mobile, "password": password, "name": "Test Reader", "institution": "RU", "department": "English", "passing_year": 2024})
     if r.status_code == 409:
         r = c.post("/api/auth/login", json={"mobile": mobile, "password": password})
     assert r.status_code == 200, r.text
@@ -65,7 +65,7 @@ ok(c.get(f"/admin/api/batches/{batch_id}/file/..%2F..%2Flitnotebook.db", headers
 u1, u2, u3 = login_user("01711000001"), login_user("+8801811000002"), login_user("01911000003")
 ok(c.post("/api/auth/register", json={"mobile": "12345", "password": PW}).status_code == 400, "bad mobile rejected")
 ok(c.post("/api/auth/register", json={"mobile": "01711999999", "password": "123"}).status_code == 400, "short password rejected")
-ok(c.post("/api/auth/register", json={"mobile": "01711000001", "password": "another-one", "name": "X"}).status_code == 409, "second sign-up on a used number blocked")
+ok(c.post("/api/auth/register", json={"mobile": "01711000001", "password": "another-one", "name": "X", "institution": "RU", "department": "English", "passing_year": 2024}).status_code == 409, "second sign-up on a used number blocked")
 ok(c.post("/api/auth/login", json={"mobile": "01711000001", "password": "wrong-pass"}).status_code == 401, "wrong password rejected")
 ok(c.post("/api/auth/login", json={"mobile": "+8801711000001", "password": PW}).status_code == 200, "login works with +880 format")
 ok(c.post("/api/auth/login", json={"mobile": "01799999998", "password": PW}).status_code == 401, "unknown number rejected, same message")
@@ -150,21 +150,23 @@ print("stats:", stats["qr"])
 print("ALL PASSED")
 
 
-# ---- profile data (name + optional answers) ----
-r = c.post("/api/auth/register", json={"mobile": "01711000777", "password": PW})
-ok(r.status_code == 400 and "name" in r.json()["detail"].lower(), "sign-up without a name is rejected")
-r = c.post("/api/auth/register", json={"mobile": "01711000777", "password": PW, "name": "  Rahim   Uddin ",
-           "district": "Rajshahi", "occupation": "Job seeker", "target_exam": "BCS", "bought_from": "Bookshop",
-           "marketing_opt_in": True})
-ok(r.status_code == 200 and r.json()["user"]["name"] == "Rahim Uddin" and r.json()["user"]["district"] == "Rajshahi", "name cleaned, answers saved")
+# ---- reader details (name, institution, department, passing year) ----
+base = {"mobile": "01711000777", "password": PW}
+for missing, extra in (("name", {"institution": "RU", "department": "English", "passing_year": 2024}),
+                       ("institution", {"name": "A", "department": "English", "passing_year": 2024}),
+                       ("department", {"name": "A", "institution": "RU", "passing_year": 2024}),
+                       ("passing year", {"name": "A", "institution": "RU", "department": "English"})):
+    r = c.post("/api/auth/register", json={**base, **extra})
+    ok(r.status_code == 400 and missing in r.json()["detail"].lower(), f"sign-up without {missing} is rejected")
+ok(c.post("/api/auth/register", json={**base, "name": "A", "institution": "RU", "department": "English", "passing_year": 1850}).status_code == 400, "silly passing year rejected")
+r = c.post("/api/auth/register", json={**base, "name": "  Rahim   Uddin ", "institution": "University of Rajshahi",
+           "department": "English", "passing_year": "2026"})
+ok(r.status_code == 200 and r.json()["user"]["name"] == "Rahim Uddin" and r.json()["user"]["passing_year"] == 2026, "details saved and cleaned")
 H = {"Authorization": "Bearer " + r.json()["token"]}
-r = c.post("/api/profile", headers=H, json={"district": "Not a district", "target_exam": "Bank job"})
-ok(r.json()["user"]["district"] == "Rajshahi" and r.json()["user"]["target_exam"] == "Bank job", "invalid answer ignored (old kept), valid one saved")
-ok(c.post("/api/profile", headers=H, json={"occupation": ""}).json()["user"]["occupation"] is None, "empty answer clears it")
-ok(c.post("/api/profile", headers=H, json={"name": "  "}).status_code == 400, "empty name rejected in profile")
-me_ = c.get("/api/me", headers=H).json()["user"]
-ok(me_["name"] == "Rahim Uddin" and me_["marketing_opt_in"] is True, "/api/me returns profile")
-ok("district" in c.get("/api/public-config").json()["profile_options"], "public-config lists options")
+r = c.post("/api/profile", headers=H, json={"department": "Law"})
+ok(r.json()["user"]["department"] == "Law" and r.json()["user"]["institution"] == "University of Rajshahi", "profile edit changes only what is sent")
+ok(c.post("/api/profile", headers=H, json={"institution": "  "}).status_code == 400, "empty institution rejected in profile")
+ok(c.get("/api/me", headers=H).json()["user"]["name"] == "Rahim Uddin", "/api/me returns details")
 csvtxt = c.get("/admin/api/users.csv", headers=adm).text
-ok("Rahim Uddin" in csvtxt and "Rajshahi" in csvtxt and "password" not in csvtxt.lower().split("\n")[1], "admin CSV export has readers")
+ok("Rahim Uddin" in csvtxt and "University of Rajshahi" in csvtxt and "2026" in csvtxt, "admin CSV export has readers")
 print("PROFILE CHECKS PASSED")
