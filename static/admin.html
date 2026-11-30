@@ -225,7 +225,7 @@ function showUsers() {
         <div><button class="b" onclick="grant(false)">Give access</button> <button class="b d" onclick="grant(true)">Remove access</button></div>
       </div><div id="gmsg"></div></div>
     <div class="card"><h2>Users</h2>
-      <div class="form"><div><label>Search by mobile</label><input id="us" onkeydown="if(event.key==='Enter')loadUsers()"></div><div><button class="b" onclick="loadUsers()">Search</button></div></div>
+      <div class="form"><div><label>Search by mobile</label><input id="us" onkeydown="if(event.key==='Enter')loadUsers()"></div><div><button class="b" onclick="loadUsers()">Search</button> <button class="b" onclick="download('/admin/api/users.csv','readers.csv')">Download all readers (Excel)</button></div></div>
       <div id="ures"></div></div>`;
   loadUsers();
 }
@@ -237,7 +237,7 @@ async function grant(revoke) {
 }
 async function loadUsers() {
   const r = await api(`/admin/api/users?q=${encodeURIComponent($("us")?.value || "")}`);
-  $("ures").innerHTML = `<div id="rpmsg"></div><table><tr><th>Mobile</th><th>Joined</th><th>Books</th><th>Password</th></tr>${r.users.map(u => `<tr><td><b>${esc(u.mobile)}</b>${u.name ? "<br>" + esc(u.name) : ""}</td><td class="muted">${dt(u.created_at)}</td>
+  $("ures").innerHTML = `<div id="rpmsg"></div><table><tr><th>Mobile</th><th>Joined</th><th>Books</th><th>Password</th></tr>${r.users.map(u => `<tr><td><b>${esc(u.mobile)}</b>${u.name ? "<br>" + esc(u.name) : ""}${u.district || u.target_exam ? `<br><span class="muted">${esc([u.district, u.target_exam].filter(Boolean).join(" · "))}</span>` : ""}</td><td class="muted">${dt(u.created_at)}</td>
     <td>${u.access.map(a => `${esc(a.book)} <span class="pill ${a.status}">${a.status}</span> <span class="muted">via ${a.source}${a.note ? " - " + esc(a.note) : ""}</span>`).join("<br>") || `<span class="muted">none</span>`}</td>
     <td>${u.has_password ? `<button class="b d" onclick="resetPw(${u.id}, '${esc(u.mobile)}')">Reset password</button>` : `<span class="muted">not set yet</span>`}</td></tr>`).join("")}</table>`;
 }

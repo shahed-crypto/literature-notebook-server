@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0d7283">
-<title>Notebook · English Literature</title>
+<title>Literature Notebook</title>
 <style>
   :root {
     --teal-950:#06323b; --teal-900:#0a4652; --teal-800:#0b5b69; --teal-700:#0d7283; --teal-600:#108496; --teal-500:#2a9aa0;
@@ -42,6 +42,18 @@
   .brand { position:relative; display:flex; align-items:center; gap:12px; }
   .logo { width:46px; height:46px; border-radius:15px; background:var(--gold); color:var(--teal-950); display:grid; place-items:center; box-shadow:0 10px 20px -8px rgba(0,0,0,.45); }
   .logo svg { width:26px; height:26px; }
+  .brand .bk { width:42px; height:63px; border-radius:7px; object-fit:cover; flex:none; background:var(--teal-100); box-shadow:0 10px 20px -8px rgba(0,0,0,.55); border:1px solid rgba(255,255,255,.25); }
+  .brand b.one { font-size:21px; }
+  select.sel { width:100%; height:50px; padding:0 14px; border:1.5px solid var(--line); border-radius:16px; background:#fbfdfd; font-size:16px; color:var(--ink); appearance:none; -webkit-appearance:none;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%236b8a90' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><path d='M6 9l6 6 6-6'/></svg>"); background-repeat:no-repeat; background-position:right 14px center; }
+  select.sel:focus { outline:0; border-color:var(--teal-600); box-shadow:0 0 0 4px rgba(16,132,150,.14); }
+  details.more { margin-top:18px; border:1.5px dashed var(--line); border-radius:16px; padding:2px 14px 12px; }
+  details.more summary { cursor:pointer; font-weight:700; font-size:14px; color:var(--teal-800); padding:12px 0 2px; list-style:none; }
+  details.more summary::-webkit-details-marker { display:none; }
+  details.more small { display:block; color:var(--muted); font-weight:500; font-size:12.5px; margin-top:2px; }
+  .check { display:flex; gap:10px; align-items:flex-start; margin-top:16px; font-size:13.5px; color:var(--ink); line-height:1.4; }
+  .check input { width:20px; height:20px; margin:1px 0 0; accent-color:var(--teal-700); flex:none; }
+  .req { color:#c0392b; }
   .brand b { display:block; font-size:20px; letter-spacing:.2px; line-height:1.15; }
   .brand span { font-size:12.5px; opacity:.82; }
   .hero h1 { position:relative; margin:26px 0 6px; font-size:28px; line-height:1.18; }
@@ -212,7 +224,8 @@ const S = {
   get pending() { try { return sessionStorage.getItem("ln_pending"); } catch { return null; } },
   set pending(v) { try { v ? sessionStorage.setItem("ln_pending", v) : sessionStorage.removeItem("ln_pending"); } catch {} },
 };
-let history_ = [], scanner = null, quiz = null, CONFIG = { support: "", min_password: 6 };
+let history_ = [], scanner = null, quiz = null, CONFIG = { support: "", min_password: 6, profile_options: {} };
+let BRAND_COVER = "/static/covers/default.jpg";
 let EXAMS = [], CHAPTERS = [], bookTab = "bcs", authMode = "login", lastMobile = "";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -248,6 +261,18 @@ const spinner = () => `<div class="center"><div class="spin dark"></div></div>`;
 function inputField(id, icon, attrs, eye = false) {
   return `<div class="field">${icon}<input id="${id}" ${attrs}>${eye ? `<button type="button" class="eye" onclick="togglePw('${id}', this)" aria-label="Show password">${I.eye}</button>` : ""}</div>`;
 }
+const PF_LABELS = { district: "Your district", occupation: "I am a", target_exam: "I am preparing for", bought_from: "Where did you buy this book?" };
+function profileFields(u = {}) {
+  const o = CONFIG.profile_options || {};
+  return Object.keys(PF_LABELS).filter(k => (o[k] || []).length).map(k => `<label>${PF_LABELS[k]}</label>
+    <select class="sel" id="pf_${k}"><option value="">Choose...</option>${o[k].map(v => `<option${u[k] === v ? " selected" : ""}>${esc(v)}</option>`).join("")}</select>`).join("") +
+    `<label class="check"><input type="checkbox" id="pf_opt"${u.marketing_opt_in ? " checked" : ""}><span>Tell me about new books, new editions and offers from the publisher.</span></label>`;
+}
+function readProfile() {
+  const out = { marketing_opt_in: !!($("pf_opt") && $("pf_opt").checked) };
+  for (const k of Object.keys(PF_LABELS)) if ($("pf_" + k)) out[k] = $("pf_" + k).value;
+  return out;
+}
 function togglePw(id, btn) { const el = $(id); const show = el.type === "password"; el.type = show ? "text" : "password"; btn.innerHTML = show ? I.eyeoff : I.eye; }
 
 // Pick up the code when the sticker is scanned with the phone's own camera app.
@@ -264,7 +289,7 @@ function showAuth(mode = authMode) {
   render({ bar: false, flush: true, col: true, html: `
     <section class="hero">
       <div class="blob b1"></div><div class="blob b2"></div>
-      <div class="brand"><div class="logo">${I.bulb}</div><div><b>Notebook</b><span>English Literature &amp; BCS</span></div></div>
+      <div class="brand"><img class="bk" src="${BRAND_COVER}" alt=""><div><b class="one">Literature Notebook</b></div></div>
       <h1>${reg ? "Create your account" : "Welcome back"}</h1>
       <p>${reg ? "Sign up once with your mobile number, then scan the QR code inside your book." : "Log in to practise BCS previous questions and chapter-wise MCQs."}</p>
     </section>
@@ -274,11 +299,13 @@ function showAuth(mode = authMode) {
         <button class="${reg ? "on" : ""}" onclick="showAuth('register')">Create account</button>
       </div>
       ${S.pending ? `<div class="msg info">${I.book}<div>Your book code is ready. It will be activated right after you ${reg ? "sign up" : "log in"}.</div></div>` : ""}
+      ${reg ? `<label>Your name <span class="req">*</span></label>${inputField("fname", I.user, `placeholder="Full name" autocomplete="name" maxlength="80"`)}` : ""}
       <label>Mobile number</label>
       ${inputField("mobile", I.phone, `inputmode="tel" placeholder="01XXXXXXXXX" autocomplete="tel" value="${esc(lastMobile)}" onkeydown="if(event.key==='Enter')submitAuth()"`)}
       <label>${reg ? "Choose a password" : "Password"}</label>
       ${inputField("pw", I.lock, `type="password" placeholder="${reg ? "At least " + CONFIG.min_password + " characters" : "Your password"}" autocomplete="${reg ? "new-password" : "current-password"}" onkeydown="if(event.key==='Enter')submitAuth()"`, true)}
       ${reg ? `<label>Confirm password</label>${inputField("pw2", I.lock, `type="password" placeholder="Type it again" autocomplete="new-password" onkeydown="if(event.key==='Enter')submitAuth()"`, true)}` : ""}
+      ${reg ? `<details class="more"><summary>A little about you (optional)<small>Helps the publisher make better books for you.</small></summary>${profileFields()}</details>` : ""}
       <button class="btn" id="authBtn" onclick="submitAuth()">${reg ? "Create account" : "Log in"}</button>
       <div id="authMsg"></div>
       ${reg ? `<p class="fine">Remember this password. You will use it every time you log in.</p>`
@@ -292,10 +319,12 @@ async function submitAuth() {
   const reg = authMode === "register", btn = $("authBtn"), msg = $("authMsg");
   const mobile = $("mobile").value, password = $("pw").value;
   msg.innerHTML = "";
+  const name = reg ? $("fname").value.trim() : "";
+  if (reg && !name) { msg.innerHTML = `<div class="msg err">${I.x}<div>Please enter your name.</div></div>`; $("fname").focus(); return; }
   if (reg && password !== $("pw2").value) { msg.innerHTML = `<div class="msg err">${I.x}<div>The two passwords do not match.</div></div>`; return; }
   btn.disabled = true; const label = btn.textContent; btn.innerHTML = `<div class="spin"></div>`;
   try {
-    const r = await api(reg ? "/api/auth/register" : "/api/auth/login", { method: "POST", body: { mobile, password } });
+    const r = await api(reg ? "/api/auth/register" : "/api/auth/login", { method: "POST", body: reg ? { mobile, password, name, ...readProfile() } : { mobile, password } });
     S.token = r.token; lastMobile = "";
     history_ = [showHome];
     if (S.pending) { const code = S.pending; S.pending = null; await doActivate(code); } else showHome();
@@ -312,6 +341,7 @@ async function showHome() {
   render({ bar: false, flush: true, html: `<section class="hero compact"><div class="blob b1"></div></section>${spinner()}` });
   try {
     const me = await api("/api/me");
+    if (me.books.length) BRAND_COVER = me.books[0].cover;
     const books = me.books.map(b => `
       <div class="bookcard" onclick="push(() => showBook(${b.id}))">
         <img class="thumb" src="${esc(b.cover)}" alt="" loading="lazy">
@@ -321,10 +351,10 @@ async function showHome() {
     render({ bar: false, flush: true, html: `
       <section class="hero compact">
         <div class="blob b1"></div><div class="blob b2"></div>
-        <div class="top"><div class="brand"><div class="logo">${I.bulb}</div><div><b>Notebook</b><span>English Literature &amp; BCS</span></div></div>
+        <div class="top"><div class="brand"><img class="bk" src="${BRAND_COVER}" alt=""><div><b class="one">Literature Notebook</b></div></div>
           <button class="iconbtn" onclick="push(showAccount)" aria-label="Account">${I.user}</button></div>
         <h1>Hello${me.user.name ? ", " + esc(me.user.name) : ""} 👋</h1>
-        <p>${esc(me.user.mobile)}</p>
+        ${me.user.name ? "" : `<p><a href="#" style="color:#fff;text-decoration:underline" onclick="event.preventDefault();push(showAccount)">Tap here to add your name</a></p>`}
       </section>
       <div class="pull">
         <button class="cta" onclick="push(showScan)"><span class="ic">${I.qr}</span><span><b>Scan your book's QR code</b><small>Unlock your question bank</small></span></button>
@@ -337,14 +367,31 @@ async function showHome() {
 }
 
 // ---------------- Account ----------------
-function showAccount() {
+async function showAccount() {
+  let u = {};
+  try { u = (await api("/api/me")).user; } catch {}
   render({ title: "Account", html: `
+    <div class="card"><h3>My profile</h3>
+      <label>Name</label>${inputField("pf_name", I.user, `value="${esc(u.name || "")}" placeholder="Full name" autocomplete="name" maxlength="80"`)}
+      <label>Mobile number</label><div class="field" style="opacity:.7">${I.phone}<input value="${esc(u.mobile || "")}" disabled></div>
+      ${profileFields(u)}
+      <button class="btn" id="pfBtn" onclick="saveProfile()">Save</button><div id="pfMsg"></div></div>
     <div class="card"><h3>Change password</h3>
       <label>Current password</label>${inputField("op", I.lock, `type="password" autocomplete="current-password"`, true)}
       <label>New password</label>${inputField("np", I.lock, `type="password" placeholder="At least ${CONFIG.min_password} characters" autocomplete="new-password"`, true)}
       <label>Confirm new password</label>${inputField("np2", I.lock, `type="password" autocomplete="new-password"`, true)}
       <button class="btn" id="cpBtn" onclick="changePw()">Save new password</button><div id="cpMsg"></div></div>
     <button class="btn ghost" onclick="logout()">${I.out} Log out</button>` });
+}
+async function saveProfile() {
+  const msg = $("pfMsg"); msg.innerHTML = "";
+  const name = $("pf_name").value.trim();
+  if (!name) { msg.innerHTML = `<div class="msg err">${I.x}<div>Please enter your name.</div></div>`; return; }
+  $("pfBtn").disabled = true;
+  try { await api("/api/profile", { method: "POST", body: { name, ...readProfile() } });
+    msg.innerHTML = `<div class="msg ok">${I.check}<div>Saved.</div></div>`;
+  } catch (e) { msg.innerHTML = `<div class="msg err">${I.x}<div>${esc(e.message)}</div></div>`; }
+  $("pfBtn").disabled = false;
 }
 async function changePw() {
   const msg = $("cpMsg"); msg.innerHTML = "";

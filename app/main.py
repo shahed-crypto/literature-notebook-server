@@ -16,7 +16,7 @@ from sqlalchemy import func, insert, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import config, qrgen
+from . import config, profile, qrgen
 from .db import (ActivationAttempt, AuthAttempt, AuthSession, Book, Chapter,
                  ExamResult, QrBatch, QrCode, Question, SessionLocal, User,
                  UserAccess, get_db, init_db, utcnow)
@@ -93,6 +93,20 @@ class RegisterBody(BaseModel):
     mobile: str
     password: str
     name: str | None = None
+    district: str | None = None
+    occupation: str | None = None
+    target_exam: str | None = None
+    bought_from: str | None = None
+    marketing_opt_in: bool = False
+
+
+class ProfileBody(BaseModel):
+    name: str | None = None
+    district: str | None = None
+    occupation: str | None = None
+    target_exam: str | None = None
+    bought_from: str | None = None
+    marketing_opt_in: bool | None = None
 
 
 class LoginBody(BaseModel):
@@ -121,12 +135,32 @@ def _check_password_rules(password: str):
 
 
 def _user_out(u: User) -> dict:
-    return {"id": u.id, "mobile": u.mobile, "name": u.name}
+    return {"id": u.id, "mobile": u.mobile, "name": u.name, "district": u.district,
+            "occupation": u.occupation, "target_exam": u.target_exam,
+            "bought_from": u.bought_from, "marketing_opt_in": bool(u.marketing_opt_in)}
+
+
+def _clean_name(name: str | None) -> str | None:
+    n = " ".join((name or "").split())[:80]
+    return n or None
+
+
+def _apply_profile(user: User, body) -> None:
+    """Copy the optional answers onto the user. Unknown values are ignored."""
+    for f in profile.FIELDS:
+        v = getattr(body, f, None)
+        if v == "":                      # reader chose "Choose..." = clear the answer
+            setattr(user, f, None)
+        elif v is not None and profile.clean(f, v):
+            setattr(user, f, v)          # unknown values are ignored, old answer stays
+    if body.marketing_opt_in is not None:
+        user.marketing_opt_in = bool(body.marketing_opt_in)
 
 
 @app.get("/api/public-config")
 def public_config():
-    return {"support": config.SUPPORT_CONTACT, "min_password": config.MIN_PASSWORD_LEN}
+    return {"support": config.SUPPORT_CONTACT, "min_password": config.MIN_PASSWORD_LEN,
+            "profile_options": profile.FIELDS}
 
 
 @app.post("/api/auth/register")
@@ -138,14 +172,19 @@ def register(body: RegisterBody, db: Session = Depends(get_db)):
     user = db.scalar(select(User).where(User.mobile == mobile))
     if user and user.password_hash:
         raise HTTPException(409, "This mobile number already has an account. Please log in.")
+    if not _clean_name(body.name) and not (user and user.name):
+        raise HTTPException(400, "Please enter your name.")
     # A number with no password yet (e.g. a book granted by the publisher, or an
     # older test account) simply gets its password set here.
     if not user:
         user = User(mobile=mobile)
         db.add(user)
+    name = _clean_name(body.name)
     user.password_hash = hash_password(body.password)
-    if (body.name or "").strip() and not user.name:
-        user.name = body.name.strip()[:120]
+    if name:
+        user.name = name
+    _apply_profile(user, body)
+    user.last_login_at = utcnow()
     try:
         db.commit()
     except IntegrityError:  # two sign-ups for the same number at the same moment
@@ -175,8 +214,22 @@ def login(body: LoginBody, request: Request, db: Session = Depends(get_db)):
     db.commit()
     if not ok:
         raise HTTPException(401, "Wrong mobile number or password.")
+    user.last_login_at = now
+    db.commit()
     token = _new_session(db, user.id, False, timedelta(days=config.USER_SESSION_DAYS))
     return {"token": token, "user": _user_out(user)}
+
+
+@app.post("/api/profile")
+def update_profile(body: ProfileBody, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if body.name is not None:
+        name = _clean_name(body.name)
+        if not name:
+            raise HTTPException(400, "Please enter your name.")
+        user.name = name
+    _apply_profile(user, body)
+    db.commit()
+    return {"user": _user_out(user)}
 
 
 @app.post("/api/auth/change-password")
@@ -204,7 +257,7 @@ def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
     rows = db.scalars(select(UserAccess).where(UserAccess.user_id == user.id,
                                                UserAccess.status == "active")).all()
     return {
-        "user": {"id": user.id, "mobile": user.mobile, "name": user.name},
+        "user": _user_out(user),
         "books": [{"id": a.book.id, "name": a.book.name, "edition": a.book.edition,
                    "cover": _cover_url(a.book.id),
                    "activated_at": a.granted_at.isoformat()} for a in rows],
@@ -655,13 +708,42 @@ def admin_users(q: str = "", _: bool = Depends(current_admin), db: Session = Dep
     out = []
     for u in users:
         acc = db.scalars(select(UserAccess).where(UserAccess.user_id == u.id)).all()
-        out.append({"id": u.id, "mobile": u.mobile, "name": u.name,
-                    "has_password": bool(u.password_hash),
+        out.append({"id": u.id, "mobile": u.mobile, "name": u.name, "district": u.district,
+                    "target_exam": u.target_exam, "has_password": bool(u.password_hash),
                     "created_at": u.created_at.isoformat(),
                     "access": [{"book_id": a.book_id, "book": a.book.name, "status": a.status,
                                 "source": a.source, "note": a.note,
                                 "granted_at": a.granted_at.isoformat()} for a in acc]})
     return {"users": out}
+
+
+@app.get("/admin/api/users.csv")
+def admin_users_csv(_: bool = Depends(current_admin), db: Session = Depends(get_db)):
+    """One row per reader, for Excel / Google Sheets analysis. No passwords."""
+    quiz = {r[0]: r for r in db.execute(
+        select(ExamResult.user_id, func.count(ExamResult.id), func.sum(ExamResult.total),
+               func.sum(ExamResult.correct), func.max(ExamResult.taken_at)).group_by(ExamResult.user_id))}
+    buf = io.StringIO()
+    buf.write("\ufeff")  # so Excel shows Bangla names correctly
+    w = csv.writer(buf)
+    w.writerow(["mobile", "name", "district", "occupation", "target_exam", "bought_from",
+                "wants_updates", "joined", "last_login", "books", "first_activation",
+                "practice_sessions", "questions_answered", "correct_percent", "last_practice"])
+    for u in db.scalars(select(User).order_by(User.id)):
+        acc = db.scalars(select(UserAccess).where(UserAccess.user_id == u.id,
+                                                  UserAccess.status == "active")).all()
+        q = quiz.get(u.id)
+        total = int(q[2] or 0) if q else 0
+        w.writerow([u.mobile, u.name or "", u.district or "", u.occupation or "", u.target_exam or "",
+                    u.bought_from or "", "yes" if u.marketing_opt_in else "no", u.created_at.date(),
+                    u.last_login_at.date() if u.last_login_at else "",
+                    "; ".join(a.book.name for a in acc),
+                    min((a.granted_at for a in acc), default="") and min(a.granted_at for a in acc).date(),
+                    q[1] if q else 0, total,
+                    round(100 * int(q[3] or 0) / total) if total else "",
+                    q[4].date() if q and q[4] else ""])
+    return Response(buf.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="readers.csv"'})
 
 
 @app.post("/admin/api/users/{user_id}/reset-password")

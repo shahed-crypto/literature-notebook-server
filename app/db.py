@@ -33,6 +33,13 @@ class User(Base):
     name: Mapped[str | None] = mapped_column(String(120))
     password_hash: Mapped[str | None] = mapped_column(String(255))  # None = no password set yet
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    # Optional "about you" answers (all picked from fixed lists, see app/profile.py).
+    district: Mapped[str | None] = mapped_column(String(60))
+    occupation: Mapped[str | None] = mapped_column(String(40))
+    target_exam: Mapped[str | None] = mapped_column(String(40))
+    bought_from: Mapped[str | None] = mapped_column(String(40))
+    marketing_opt_in: Mapped[bool] = mapped_column(Boolean, default=False)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime)
 
 
 class AuthAttempt(Base):
@@ -198,9 +205,13 @@ def _migrate():
     so a database made by an older version gets its new columns here."""
     from sqlalchemy import inspect, text
     cols = {c["name"] for c in inspect(engine).get_columns("users")}
-    if "password_hash" not in cols:
-        with engine.begin() as conn:
-            conn.execute(text("ALTER TABLE users ADD COLUMN password_hash VARCHAR(255)"))
+    wanted = {"password_hash": "VARCHAR(255)", "district": "VARCHAR(60)", "occupation": "VARCHAR(40)",
+              "target_exam": "VARCHAR(40)", "bought_from": "VARCHAR(40)",
+              "marketing_opt_in": "BOOLEAN DEFAULT 0", "last_login_at": "DATETIME"}
+    for col, ddl in wanted.items():
+        if col not in cols:
+            with engine.begin() as conn:
+                conn.execute(text(f"ALTER TABLE users ADD COLUMN {col} {ddl}"))
 
 
 def get_db():
