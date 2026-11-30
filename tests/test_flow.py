@@ -170,3 +170,20 @@ ok(c.get("/api/me", headers=H).json()["user"]["name"] == "Rahim Uddin", "/api/me
 csvtxt = c.get("/admin/api/users.csv", headers=adm).text
 ok("Rahim Uddin" in csvtxt and "University of Rajshahi" in csvtxt and "2026" in csvtxt, "admin CSV export has readers")
 print("PROFILE CHECKS PASSED")
+
+# ---- app download page ----
+import io as _io, zipfile as _zf
+ok(c.get("/api/apk-info").json()["available"] is False, "no app file yet")
+ok(c.get("/download/LiteratureNotebook.apk").status_code == 404, "download 404 before upload")
+ok(c.get("/download").status_code == 200, "download page opens")
+ok(c.post("/admin/api/apk", files={"file": ("a.apk", b"x")}).status_code == 401, "upload needs admin")
+ok(c.post("/admin/api/apk", headers=adm, files={"file": ("a.apk", b"not a zip")}).status_code == 400, "non-apk rejected")
+_b = _io.BytesIO()
+with _zf.ZipFile(_b, "w") as _z:
+    _z.writestr("AndroidManifest.xml", "x"); _z.writestr("classes.dex", "y")
+r = c.post("/admin/api/apk", headers=adm, files={"file": ("x.apk", _b.getvalue())}, data={"version": "1.0"})
+ok(r.status_code == 200 and r.json()["available"] and r.json()["version"] == "1.0", "apk uploaded")
+r = c.get("/download/LiteratureNotebook.apk")
+ok(r.status_code == 200 and r.content == _b.getvalue() and "android.package-archive" in r.headers["content-type"], "apk downloads intact")
+ok(c.get("/api/apk-info").json()["available"] is True, "apk-info shows file")
+print("DOWNLOAD CHECKS PASSED")

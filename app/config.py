@@ -39,6 +39,11 @@ ADMIN_SESSION_HOURS = int(os.getenv("ADMIN_SESSION_HOURS", "12"))
 # Wrong QR guesses allowed per user per hour before they are blocked.
 ACTIVATION_FAILS_PER_HOUR = int(os.getenv("ACTIVATION_FAILS_PER_HOUR", "10"))
 
+# The Android app file offered on the public /download page. Lives next to the
+# database, so it survives redeploys when a Volume is mounted at /srv/data.
+APK_DIR = Path(os.getenv("APK_DIR", str(BASE_DIR / "data" / "apk")))
+APK_MAX_MB = int(os.getenv("APK_MAX_MB", "120"))
+
 # Where print files (PDF/CSV with raw tokens) are written. Purge after printing.
 EXPORT_DIR = Path(os.getenv("EXPORT_DIR", str(BASE_DIR / "data" / "exports")))
 

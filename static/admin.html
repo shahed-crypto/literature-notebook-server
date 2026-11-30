@@ -59,6 +59,7 @@
   .generating { background:var(--warn-bg); color:var(--warn); }
   .msg { padding:12px 14px; border-radius:14px; margin-top:12px; font-weight:500; }
   .msg.err { background:var(--bad-bg); color:var(--bad); } .msg.ok { background:var(--ok-bg); color:var(--ok); } .msg.warn { background:var(--warn-bg); color:var(--warn); }
+  a { color:var(--teal-700); }
   .muted { color:var(--muted); }
   .hidden { display:none !important; }
   code { background:var(--teal-50); color:var(--teal-800); padding:1px 6px; border-radius:6px; }
@@ -153,7 +154,29 @@ async function showDash() {
       <div class="stat"><b>${s.questions}</b><span>Questions</span></div>
       <div class="stat"><b>${s.books}</b><span>Books</span></div>
     </div>
-    <p class="muted">QR codes print with: <code>${esc(s.public_base_url)}/app#t=...</code></p>`;
+    <p class="muted">QR codes print with: <code>${esc(s.public_base_url)}/app#t=...</code></p>
+    <div class="card" id="apkcard">Loading...</div>`;
+  loadApkCard();
+}
+async function loadApkCard() {
+  const i = await api("/admin/api/apk");
+  const mb = (i.size / 1048576).toFixed(1);
+  $("apkcard").innerHTML = `<h2>Android app download page</h2>
+    <p>Readers download the app from this page: <a href="${esc(i.public_url)}" target="_blank"><b>${esc(i.public_url)}</b></a>
+      <button class="b s sm" onclick="navigator.clipboard.writeText('${esc(i.public_url)}');this.textContent='Copied'">Copy link</button></p>
+    <p class="muted">${i.available ? `Current file: <b>${mb} MB</b>${i.version ? ", version " + esc(i.version) : ""}, uploaded ${dt(i.uploaded_at)}.`
+        : "No app file uploaded yet. The page shows \"coming soon\" until you upload one."}</p>
+    <div class="form"><div><label>Signed app file (.apk)</label><input type="file" id="apkf" accept=".apk"></div>
+      <div><label>Version label (optional, e.g. 1.0)</label><input id="apkv" maxlength="40"></div>
+      <div><button class="b" id="apkb" onclick="uploadApk()">${i.available ? "Replace app file" : "Upload app file"}</button></div></div>
+    <div id="apkm"></div>`;
+}
+async function uploadApk() {
+  const f = $("apkf").files[0]; if (!f) return flash("apkm", "Choose the .apk file first.", "err");
+  const fd = new FormData(); fd.append("file", f); fd.append("version", $("apkv").value);
+  $("apkb").disabled = true; flash("apkm", "Uploading... please wait, do not close this page.", "warn");
+  try { await api("/admin/api/apk", { method: "POST", body: fd }); await loadApkCard(); flash("apkm", "Done. The download page now serves this file.", "ok"); }
+  catch (e) { flash("apkm", e.message, "err"); $("apkb").disabled = false; }
 }
 
 // ---------- QR codes ----------

@@ -1,10 +1,14 @@
 """Literature Notebook API: mobile+password accounts, QR book activation, question bank, admin."""
 import csv
 import hmac
+import hashlib
 import io
+import json
 import logging
+import os
 import random
 import shutil
+import zipfile
 from datetime import timedelta
 
 from fastapi import (BackgroundTasks, Depends, FastAPI, File, Form, Header,
@@ -957,6 +961,75 @@ def reader_app():
 @app.get("/admin", include_in_schema=False)
 def admin_page():
     return FileResponse(STATIC / "admin.html", headers={"Cache-Control": "no-cache"})
+
+
+# ---- Android app download (public page + admin upload) ----
+
+APK_NAME = "LiteratureNotebook.apk"
+
+
+def _apk_info() -> dict:
+    f, m = config.APK_DIR / APK_NAME, config.APK_DIR / "meta.json"
+    if not f.is_file():
+        return {"available": False}
+    try:
+        meta = json.loads(m.read_text()) if m.is_file() else {}
+    except Exception:
+        meta = {}
+    return {"available": True, "size": f.stat().st_size, "version": meta.get("version") or "",
+            "uploaded_at": meta.get("uploaded_at"), "sha256": meta.get("sha256")}
+
+
+@app.get("/api/apk-info")
+def apk_info():
+    i = _apk_info()
+    return {k: i.get(k) for k in ("available", "size", "version", "uploaded_at")}
+
+
+@app.get("/download", include_in_schema=False)
+def download_page():
+    return FileResponse(STATIC / "download.html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/download/" + APK_NAME, include_in_schema=False)
+def download_apk():
+    f = config.APK_DIR / APK_NAME
+    if not f.is_file():
+        raise HTTPException(404, "The app file is not uploaded yet.")
+    return FileResponse(f, media_type="application/vnd.android.package-archive", filename=APK_NAME,
+                        headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/admin/api/apk")
+def admin_apk_info(_: bool = Depends(current_admin)):
+    return _apk_info() | {"public_url": f"{config.PUBLIC_BASE_URL}/download"}
+
+
+@app.post("/admin/api/apk")
+async def admin_apk_upload(file: UploadFile = File(...), version: str = Form(""),
+                           _: bool = Depends(current_admin)):
+    """Replace the app file offered on /download. Must be a real Android package (.apk)."""
+    config.APK_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = config.APK_DIR / (APK_NAME + ".part")
+    limit = config.APK_MAX_MB * 1024 * 1024
+    size, h = 0, hashlib.sha256()
+    try:
+        with open(tmp, "wb") as out:
+            while chunk := await file.read(1024 * 1024):
+                size += len(chunk)
+                if size > limit:
+                    raise HTTPException(413, f"File is too big (maximum {config.APK_MAX_MB} MB).")
+                h.update(chunk)
+                out.write(chunk)
+        if not zipfile.is_zipfile(tmp) or "AndroidManifest.xml" not in zipfile.ZipFile(tmp).namelist():
+            raise HTTPException(400, "This is not an Android app file. Choose the .apk file (not the .zip or .aab).")
+        os.replace(tmp, config.APK_DIR / APK_NAME)
+    finally:
+        if tmp.exists():
+            tmp.unlink()
+    meta = {"version": " ".join(version.split())[:40], "uploaded_at": utcnow().isoformat(), "sha256": h.hexdigest()}
+    (config.APK_DIR / "meta.json").write_text(json.dumps(meta))
+    return _apk_info() | {"public_url": f"{config.PUBLIC_BASE_URL}/download"}
 
 
 @app.get("/healthz", include_in_schema=False)
